@@ -59,9 +59,9 @@ function baseTokenPrices(model: string): { input: number; output: number } {
   if (model.includes('gpt-6-luna')) return { input: 0.1, output: 0.5 };
   if (model.includes('gpt-6-sol') || model.includes('gpt-6.2-sol')) return { input: 2, output: 10 };
   if (model.includes('gpt-6.2-astra')) return { input: 8, output: 40 };
-  if (model.includes('gpt-5.6-luna')) return { input: 0.2, output: 1.2 };
-  if (model.includes('gpt-5.6-terra')) return { input: 2, output: 12 };
-  if (model.includes('gpt-5.6-sol') || model === 'gpt-5.6') return { input: 5, output: 30 };
+  if (model.includes('gpt-5.6-luna')) return { input: 0.2, output: 1.2 }; // model-pin-ok: legacy price row
+  if (model.includes('gpt-5.6-terra')) return { input: 2, output: 12 }; // model-pin-ok: legacy price row
+  if (model.includes('gpt-5.6-sol') || model === 'gpt-5.6') return { input: 5, output: 30 }; // model-pin-ok: legacy price row
   return { input: 2, output: 10 };
 }
 
@@ -82,7 +82,7 @@ export function isOpenAiApiAvailable(): boolean {
 }
 
 /**
- * Fast JSON-only triage call via the configured GPT-5.6 role model. Uses the Responses API with
+ * Fast JSON-only triage call via the configured role model (model-config.ts). Uses the Responses API with
  * a strict JSON schema so the response is guaranteed to parse.
  *
  * `schema` follows JSON Schema. `name` identifies the schema for OpenAI.
