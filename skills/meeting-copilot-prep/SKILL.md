@@ -1,6 +1,6 @@
 ---
 name: meeting-copilot-prep
-description: "Pre-fill a Meeting Copilot session (title, agenda, attendees, coach goals, context, research brief) so only Start is left. Use for \"prep my meeting with X\", \"get the copilot ready for my 2pm\". Works from any repo, app closed."
+description: "Pre-fill a Meeting Copilot session (agenda, attendees, goals, research) so only Start is left. Use for \"prep my meeting with X\", \"get the copilot ready for my 2pm\". Any repo, app closed."
 ---
 
 # Prep a Meeting Copilot session
