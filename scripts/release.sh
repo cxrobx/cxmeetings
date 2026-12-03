@@ -13,7 +13,8 @@
 #                  profile, signing key) and stop
 #
 # Needs: a Developer ID Application identity in the keychain (CODESIGN_IDENTITY, or the only one there
-# is), a notarytool keychain profile (MC_NOTARY_PROFILE, default "DiskSight"), and the Sparkle EdDSA key
+# is), a notarytool keychain profile (MC_NOTARY_PROFILE, default "DiskSight"; a locked Mac hides it, and
+# scripts/notary.sh then uses the secrets APPLE_NOTARY_ID + APPLE_NOTARY_PASSWORD), and the Sparkle EdDSA key
 # that matches SUPublicEDKey in scripts/sparkle.conf. Hand the key over as SPARKLE_ED_PRIVATE_MEETING_COPILOT
 # (above): it is read into a shell variable and removed from the environment before anything else runs, so
 # the build, swiftc and notarytool never see it, and it reaches sign_update on stdin, never argv. Without
@@ -94,8 +95,11 @@ if [ -z "$IDENTITY" ]; then
   IDENTITY="$FOUND"
 fi
 case "$IDENTITY" in "Developer ID Application:"*) ;; *) fail "'$IDENTITY' is not a Developer ID Application identity" ;; esac
-xcrun notarytool history --keychain-profile "$NOTARY_PROFILE" >/dev/null 2>&1 \
-  || fail "notarytool can't use the keychain profile '$NOTARY_PROFILE' (set MC_NOTARY_PROFILE)"
+. "$ROOT/scripts/notary.sh"
+TEAM_ID="${IDENTITY##*(}"; TEAM_ID="${TEAM_ID%)}"
+notary_init "$NOTARY_PROFILE" "$TEAM_ID" \
+  || fail "notarytool can't sign in with the keychain profile '$NOTARY_PROFILE' (set MC_NOTARY_PROFILE) or the secrets APPLE_NOTARY_ID + APPLE_NOTARY_PASSWORD"
+echo "  notarizing with $NOTARY_VIA"
 
 SPARKLE_DIR="$("$ROOT/scripts/fetch-sparkle.sh")"
 SIGN_UPDATE="$SPARKLE_DIR/bin/sign_update"
@@ -134,11 +138,11 @@ fi
 # notarytool submit --wait exits 0 whatever the verdict, so read it, and print the log on a rejection.
 notarize() {
   local file="$1" out id
-  out="$(xcrun notarytool submit "$file" --keychain-profile "$NOTARY_PROFILE" --wait 2>&1)" || true
+  out="$(notary submit "$file" --wait 2>&1)" || true
   echo "$out" | sed 's/^/    /'
   if ! grep -q 'status: Accepted' <<< "$out"; then
     id="$(awk '/^  id: / { print $2; exit }' <<< "$out")"
-    [ -z "$id" ] || xcrun notarytool log "$id" --keychain-profile "$NOTARY_PROFILE" >&2 || true
+    [ -z "$id" ] || notary log "$id" >&2 || true
     fail "notarization of $(basename "$file") was not accepted"
   fi
 }
