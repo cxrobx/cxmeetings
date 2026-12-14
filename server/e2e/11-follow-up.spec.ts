@@ -21,7 +21,7 @@ test('follow-up is grounded, editable and saved, with one unfiled draft per comm
   const email = panel.getByLabel('Follow-up email');
   await expect(email).toHaveValue(/2027-01-08/);
   await email.fill('My own follow-up');
-  await panel.getByText('Save draft').click();
+  await panel.getByText('Save locally').click();
   await expect(page.getByText('Draft saved in this meeting')).toBeVisible();
   await page.reload();
   await panel.getByText('Email draft').click();
@@ -84,5 +84,48 @@ test('history keeps prior call excerpts private until the user attaches one', as
   await panel.getByText('Attach to chat').first().click();
   await expect(page.locator('#chatChips .chat-chip')).toHaveCount(1);
   await expect(page.locator('#chatChips .chat-chip')).toHaveAttribute('title', /CXNotes/);
+  expect(watch.problems()).toEqual([]);
+});
+
+test('CXMail handoff uses the displayed fields, remembers one draft and never sends', async ({ page }) => {
+  const watch = watchPage(page);
+  await page.goto(run.replayUrl);
+  const panel = page.locator('#followUp');
+  const mail = panel.getByRole('button', { name: 'Email draft' });
+  await mail.click();
+  const create = panel.getByRole('button', { name: 'Create draft in CXMail' });
+  const update = panel.getByRole('button', { name: 'Update CXMail draft' });
+  const open = panel.getByRole('button', { name: 'Open in CXMail' });
+  await expect(create).toBeDisabled();
+  await panel.getByRole('combobox', { name: 'From' }).selectOption('studio');
+  await panel.getByLabel('To', { exact: true }).fill('maya@example.com, eli@example.com');
+  await panel.getByLabel('Subject').fill('Pilot next steps');
+  await panel.getByLabel('Follow-up email').fill('Thanks for meeting.\n\nI will send the plan.');
+  const save = async (button: typeof create) => {
+    const response = page.waitForResponse(r => r.url().includes('/follow-up/mail-save?'));
+    await button.click();
+    const result = await response;
+    expect(result.ok()).toBe(true);
+    return (await result.json()).receipt;
+  };
+  const first = await save(create);
+  expect(first.account).toBe('studio');
+  await expect(open).toBeVisible();
+  await expect(update).toBeHidden();
+  await page.reload();
+  await mail.click();
+  await expect(panel.getByRole('combobox', { name: 'From' })).toBeDisabled();
+  await expect(panel.getByLabel('To', { exact: true })).toHaveValue('maya@example.com, eli@example.com');
+  await expect(panel.getByLabel('Subject')).toHaveValue('Pilot next steps');
+  await expect(panel.getByLabel('Follow-up email')).toHaveValue(/send the plan/);
+  await panel.getByLabel('Follow-up email').fill('Revised wording');
+  await panel.getByText('Save locally').click();
+  await expect(panel.getByText('Local edits')).toBeVisible();
+  const second = await save(update);
+  expect(second.id).toBe(first.id);
+  expect(second.uid).toBeGreaterThan(first.uid);
+  const opened = page.waitForResponse(r => r.url().includes('/follow-up/mail-open?'));
+  await open.click();
+  expect((await opened).status()).toBe(204);
   expect(watch.problems()).toEqual([]);
 });

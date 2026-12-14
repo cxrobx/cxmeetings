@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { localTool } from '../local-tool.js';
 import { existsSync } from 'node:fs';
 
 /**
@@ -71,59 +71,8 @@ export function cxtasksFiler(bin: string = process.env.COPILOT_CXTASKS_MCP_BIN |
   return (task) => fileViaMcp(bin, fileTaskArgs(task));
 }
 
-/** One MCP session: initialize, call file_task, close. */
-export function fileViaMcp(bin: string, args: Record<string, unknown>, timeoutMs = TIMEOUT_MS): Promise<FiledTask> {
-  return new Promise((resolve, reject) => {
-    if (!existsSync(bin)) {
-      reject(new Error(`CXTasks is not installed (${bin} is missing).`));
-      return;
-    }
-    const child = spawn(bin, [], { stdio: ['pipe', 'pipe', 'pipe'] });
-    let settled = false;
-    let out = '';
-    let err = '';
-    const finish = (fn: () => void) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      try { child.stdin.end(); } catch { /* already closed */ }
-      // stdin closing ends it; a hung one is killed.
-      setTimeout(() => { if (child.exitCode === null) child.kill('SIGKILL'); }, 2_000).unref();
-      fn();
-    };
-    const timer = setTimeout(() => finish(() => reject(new Error(`CXTasks did not answer within ${Math.round(timeoutMs / 1000)}s.`))), timeoutMs);
-    const send = (msg: Record<string, unknown>) => child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', ...msg })}\n`);
-
-    child.on('error', (e) => finish(() => reject(new Error(`Could not start CXTasks: ${e.message}`))));
-    child.on('exit', (code) => finish(() => reject(new Error(`CXTasks exited (${code}) before filing.${err.trim() ? ` ${err.trim().slice(-300)}` : ''}`))));
-    child.stderr.on('data', (d: Buffer) => { err += d.toString(); });
-    child.stdout.on('data', (d: Buffer) => {
-      out += d.toString();
-      let nl: number;
-      while ((nl = out.indexOf('\n')) >= 0) {
-        const line = out.slice(0, nl).trim();
-        out = out.slice(nl + 1);
-        if (!line) continue;
-        let msg: { id?: number; result?: any; error?: { message?: string } };
-        try { msg = JSON.parse(line); } catch { continue; }
-        if (msg.id === 1) {
-          if (msg.error) { finish(() => reject(new Error(`CXTasks refused to start: ${msg.error?.message ?? 'unknown error'}`))); return; }
-          send({ method: 'notifications/initialized' });
-          send({ id: 2, method: 'tools/call', params: { name: 'file_task', arguments: args } });
-        } else if (msg.id === 2) {
-          if (msg.error) { finish(() => reject(new Error(`CXTasks refused the task: ${msg.error?.message ?? 'unknown error'}`))); return; }
-          const text = ((msg.result?.content ?? []) as Array<{ type?: string; text?: string }>)
-            .filter((c) => c.type === 'text').map((c) => c.text ?? '').join('\n');
-          if (msg.result?.isError) { finish(() => reject(new Error(`CXTasks refused the task: ${text.slice(0, 300)}`))); return; }
-          const filed = parseFiled(text);
-          finish(() => (filed ? resolve(filed) : reject(new Error('CXTasks filed nothing it could name.'))));
-        }
-      }
-    });
-    send({
-      id: 1,
-      method: 'initialize',
-      params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'meeting-copilot', version: '1' } },
-    });
-  });
+export async function fileViaMcp(bin: string, args: Record<string, unknown>, timeoutMs = TIMEOUT_MS): Promise<FiledTask> {
+  const filed = parseFiled(await localTool(bin, 'file_task', args, timeoutMs));
+  if (!filed) throw new Error('CXTasks filed nothing it could name.');
+  return filed;
 }

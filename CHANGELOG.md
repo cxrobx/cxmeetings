@@ -6,6 +6,9 @@ All notable changes to Meeting Copilot will be documented in this file.
 
 ### Added
 
+- Create, update and reopen an unsent CXMail draft directly from the meeting. Choose an account, review the recipients and subject, or keep edits local. Updating checks the saved revision to protect changes in CXMail.
+- Follow-up groups commitments, decisions and questions, with a filter for missing owners and dates. History has a source timeline and filters. Live suggestions reserve the strongest emphasis for urgent requests, and the Later shelf shows when it expires.
+
 - Suggestions now have three levels. Only a recent, time-sensitive transcript quote can trigger a worker notification. Streaming updates share one card. **Later** keeps an idea available for the rest of the call.
 - **Follow-up** tracks commitments, decisions and questions with timestamps, manual highlights, corrections, task drafts and an editable email. **History** checks earlier conversations and task status on demand. Local first looks can appear while a coach answer is in progress.
 - Added a content-free attention replay, per-meeting interaction counts, dashboard lint checks and WebKit coverage of suggestion routing, history and review. Dashboard sources live under `server/web/`.

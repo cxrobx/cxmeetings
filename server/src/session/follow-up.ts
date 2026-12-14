@@ -1,3 +1,4 @@
+import { digest, type Envelope, type Receipt } from '../cxmail/drafts.js';
 import { createHash } from 'node:crypto';
 import Database from 'better-sqlite3';
 import { join } from 'node:path';
@@ -12,6 +13,9 @@ type Saved = {
   edits: Record<string, Partial<Edits>>;
   drafts: Record<string, string>;
   email?: string;
+  envelope?: Envelope;
+  mailReceipt?: Receipt;
+  mailPending?: boolean;
 };
 
 export function readBoard(db: Database.Database) {
@@ -46,6 +50,15 @@ function readSaved(db: Database.Database): Saved {
   return { edits: {}, amendments: [], drafts: {} };
 }
 
+export function mailReceipt(dir: string) {
+  const db = new Database(join(dir, 'session.db'), { readonly: true, timeout: 200 });
+  try {
+    return readSaved(db).mailReceipt;
+  } finally {
+    db.close();
+  }
+}
+
 export function changeBoard(dir: string, change: (saved: Saved) => void) {
   const db = new Database(join(dir, 'session.db'), { fileMustExist: true, timeout: 300 });
   try {
@@ -69,6 +82,11 @@ export function board(dir: string) {
     return {
       meeting,
       email: saved.email,
+      envelope: saved.envelope,
+      mailReceipt: saved.mailReceipt,
+      mailPending: saved.mailPending,
+      mailChanges: !!saved.mailReceipt && !!saved.envelope &&
+        digest({ ...saved.envelope, text: saved.email ?? '' }) !== saved.mailReceipt.digest,
       items: items.map((i) => {
         const d = drafts.find((d) => d.id === saved.drafts[i.id]);
         return {

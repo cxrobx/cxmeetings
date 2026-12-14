@@ -8,7 +8,7 @@ window.createSuggestionView = function createSuggestionView({ jump, send, toast,
     const count = saved.childElementCount;
     shelf.hidden = count === 0;
     if (!count) shelf.open = false;
-    shelf.querySelector('summary').textContent = 'For later · ' + count;
+    shelf.querySelector('summary span').textContent = 'For later · ' + count;
   }).observe(saved, { childList: true });
   shelf.ontoggle = () => {
     if (shelf.open) log('open', 'ambient');

@@ -15,6 +15,40 @@ window.createFollowUp = function createFollowUp({ jump, attach, draft, toast }) 
     email,
     timer,
     sequence = 0;
+  let accounts,
+    fillAccount,
+    busy,
+    notice,
+    emailDirty = false;
+  let gapsOnly = false,
+    source = '';
+  // Static strokes only. Titles, excerpts and recipient data use textContent.
+  const paths = {
+    items: 'M3 6l2 2 4-5M12 6h9M3 13l2 2 4-5M12 13h9M4 20h3m5 0h9',
+    history: 'M3 4v6h6M3 10a9 9 0 1 1 2 8M12 7v5l4 2',
+    email: 'M3 4h18v16H3zM3 5l9 8 9-8M3 19l6-8m12 8-6-8',
+    commitment: 'M20 12v8H4V4h12M9 11l3 3 9-10',
+    decision: 'M12 2l10 10-10 10L2 12zM8 12l3 3 5-6',
+    question: 'M4 3h16v15h-9l-6 4v-4H4zM9 8a3 3 0 1 1 4 3l-1 1m0 3h.01',
+    owner: 'M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21a8 6 0 0 1 16 0',
+    due: 'M4 5h16v16H4zM4 10h16M8 3v4m8-4v4',
+    time: 'M3 10v4m4-8v12m5-15v18m5-14v10m4-8v6',
+    refresh: 'M21 3v6h-6M3 21v-6h6M4 9a9 9 0 0 1 17 0M3 15a9 9 0 0 0 17 0',
+    link: 'M9 14l6-6M9 8l4-4a5 5 0 0 1 7 7l-4 4M15 16l-4 4a5 5 0 0 1-7-7l4-4',
+    clip: 'M20 11l-9 9a6 6 0 0 1-8-8l9-9a4 4 0 0 1 6 6l-9 9a2 2 0 0 1-3-3l8-8',
+    CXNotes: 'M5 3h14v18H5zM9 8h6m-6 4h6m-6 4h3',
+    Onyx: 'M3 8l5-5h8l5 5-9 13zM3 8h18M9 8l3 13 3-13',
+  };
+  function icon(name) {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('aria-hidden', 'true');
+    const path = document.createElementNS(svg.namespaceURI, 'path');
+    const alias = { CXMail: 'email', CXMeetings: 'time', CXTasks: 'commitment' };
+    path.setAttribute('d', paths[alias[name] || name] || paths.history);
+    svg.append(path);
+    return svg;
+  }
   const seen = new Set();
   function el(tag, text, cls) {
     const n = document.createElement(tag);
@@ -43,7 +77,12 @@ window.createFollowUp = function createFollowUp({ jump, attach, draft, toast }) 
       '/present/follow-up/' + op + '?session=' + encodeURIComponent(session),
       data ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) } : {},
     );
-    if (!res.ok) throw new Error('Request failed');
+    if (!res.ok) {
+      const error = new Error('Request failed');
+      error.status = res.status;
+      error.publicMessage = (await res.json().catch(() => ({}))).error;
+      throw error;
+    }
     const value = res.status === 204 ? null : await res.json();
     if (key !== session) throw new Error('Meeting changed');
     return value;
@@ -76,6 +115,8 @@ window.createFollowUp = function createFollowUp({ jump, attach, draft, toast }) 
     return Math.floor(secs / 60) + ':' + String(secs % 60).padStart(2, '0');
   }
   function open(name) {
+    if (tab === 'email' && !busy) notice = '';
+    if (tab === 'email' && !emailDirty && !busy) email = null;
     tab = name;
     editing = null;
     if (name) log(name === 'history' ? 'history' : 'open');
@@ -166,14 +207,19 @@ window.createFollowUp = function createFollowUp({ jump, attach, draft, toast }) 
         el('span', item.due || 'Needs date', item.due ? '' : 'fu-gap'),
       );
     }
+    if (item.kind === 'commitment') {
+      meta.children[0].prepend(icon('owner'));
+      meta.children[1].prepend(icon('due'));
+    }
     const proof = el('div', null, 'fu-proof');
     proof.hidden = true;
     const last = item.evidence.at(-1);
     meta.append(
       button(
-        stamp(last.at) + ' ↗',
+        stamp(last.at),
         () => {
           proof.hidden = !proof.hidden;
+          time.setAttribute('aria-expanded', String(!proof.hidden));
           if (!proof.hidden) {
             jump(last.id);
             log('source');
@@ -182,6 +228,10 @@ window.createFollowUp = function createFollowUp({ jump, attach, draft, toast }) 
         'fu-time',
       ),
     );
+    const time = meta.querySelector('.fu-time');
+    time.prepend(icon('time'));
+    time.setAttribute('aria-expanded', 'false');
+    time.title = 'View transcript evidence';
     for (const e of item.evidence) {
       const q = el('div');
       q.append(
@@ -219,80 +269,175 @@ window.createFollowUp = function createFollowUp({ jump, attach, draft, toast }) 
     node.append(meta, proof);
     return node;
   }
+  function heading(name, title, subtitle, action) {
+    const head = el('header', null, 'fu-heading');
+    const copy = el('div');
+    copy.append(el('h2', title), el('p', subtitle));
+    head.append(icon(name), copy);
+    if (action) head.append(action);
+    panel.append(head);
+  }
   function tracker() {
-    if (editing && editing.pin) panel.append(editor(editing));
     const all = board.items;
     const active = all.filter((i) => !i.hidden && !i.resolved);
-    if (board.meeting.state === 'ended') {
-      panel.append(
-        el('h2', 'Review before you follow up'),
-        el('p', 'Check the wording, owners and dates. Drafts stay here until you choose File in chat.'),
-      );
-    }
+    const done = all.filter((i) => !i.hidden && i.resolved).length;
+    const gaps = active.filter((i) => i.kind === 'commitment' && (!i.owner || !i.due));
+    if (!gaps.length) gapsOnly = false;
+    const progress = el('div', null, 'fu-progress');
+    const meter = el('progress');
+    meter.max = Math.max(1, done + active.length);
+    meter.value = done;
+    meter.setAttribute('aria-label', 'Resolved items');
+    const tally = el('div');
+    tally.append(
+      el('strong', String(done)),
+      document.createTextNode(' / ' + (active.length + done) + ' resolved'),
+    );
+    progress.append(tally, meter);
+    heading(
+      'items',
+      board.meeting.state === 'ended' ? 'Review before you follow up' : 'Meeting follow-up',
+      'Select a timestamp to check the original wording.',
+      active.length + done ? progress : null,
+    );
+    if (editing?.pin) panel.append(editor(editing));
+    const grid = el('div', null, 'fu-board');
+    const aside = el('div', null, 'fu-aside');
     for (const kind of Object.keys(labels)) {
       const group = active.filter((i) => i.kind === kind);
       if (!group.length) continue;
-      panel.append(el('h3', labels[kind] + ' · ' + group.length));
-      for (const item of group) panel.append(row(item));
+      const section = el('section', null, 'fu-section fu-' + kind);
+      const title = el('h3', labels[kind]);
+      title.prepend(icon(kind));
+      title.append(el('span', String(group.length)));
+      if (kind === 'commitment' && gaps.length) {
+        const filter = button(
+          gapsOnly ? 'Show all' : gaps.length + ' to check',
+          () => {
+            gapsOnly = !gapsOnly;
+            paint();
+          },
+          'fu-filter-gap',
+        );
+        filter.setAttribute('aria-pressed', String(gapsOnly));
+        title.append(filter);
+      }
+      section.append(title);
+      for (const item of kind === 'commitment' && gapsOnly ? gaps : group) section.append(row(item));
+      (kind === 'commitment' ? grid : aside).append(section);
     }
+    if (aside.childElementCount) grid.append(aside);
+    panel.append(grid);
     if (!active.length)
-      panel.append(el('p', 'No open items detected. Highlight a transcript passage and choose Track to add one.'));
+      panel.append(
+        el('p', 'No open items. Highlight a transcript passage and choose Track to add one.', 'fu-empty'),
+      );
     const others = all.filter((i) => i.hidden || i.resolved);
     if (others.length) {
-      panel.append(
-        button((showHidden ? 'Hide' : 'Show') + ' resolved and hidden · ' + others.length, () => {
+      const toggle = button(
+        (showHidden ? 'Hide' : 'Show') + ' resolved and hidden · ' + others.length,
+        () => {
           showHidden = !showHidden;
           paint();
-        }),
+        },
+        'fu-archive',
       );
+      toggle.setAttribute('aria-expanded', String(!!showHidden));
+      panel.append(toggle);
       if (showHidden) for (const item of others) panel.append(row(item));
     }
   }
+
   function historyView() {
-    panel.append(
-      el('h2', 'Previous conversations'),
-      el(
-        'p',
-        'Private to this view. Earlier commitments may have changed. Check the source before relying on them.',
-      ),
+    const refreshButton = button('Refresh sources', () => {
+      refs = null;
+      source = '';
+      open('history');
+    });
+    refreshButton.prepend(icon('refresh'));
+    heading(
+      'history',
+      'Previous conversations',
+      'Local records only. Attach an excerpt to include it in chat.',
+      refreshButton,
     );
-    if (refs == null) return panel.append(el('p', 'Checking local records…'));
-    if (!refs) panel.append(el('p', 'Could not read local history.'));
-    else if (!refs.length)
-      panel.append(el('p', 'No confident matches. Use full attendee names when preparing a meeting.'));
-    else {
-      const topics = new Map();
-      for (const r of refs)
-        if (r.source === 'CXNotes' && r.topic) {
-          topics.set(r.topic, (topics.get(r.topic) || 0) + 1);
-        }
-      for (const [topic, count] of topics) {
-        if (count < 2) continue;
-        const group = el('article', null, 'fu-row');
-        group.append(el('h3', 'Related wording in ' + count + ' prior calls'), el('strong', topic));
-        for (const r of refs.filter((r) => r.topic === topic)) {
-          group.append(
-            button(r.detail + ' ↘', () => {
-              const node = panel.querySelector('[data-ref="' + refs.indexOf(r) + '"]');
-              node.querySelector('details').open = true;
-              node.scrollIntoView({ block: 'center' });
-            }),
-          );
-        }
-        panel.append(group);
-      }
+    if (refs == null) {
+      refreshButton.disabled = true;
+      return panel.append(el('p', 'Checking local records…', 'fu-empty'));
     }
-    for (const ref of refs || []) {
+    if (!refs?.length)
+      return panel.append(
+        el(
+          'p',
+          refs ? 'No confident matches. Try full attendee names.' : 'Could not read local history.',
+          'fu-empty',
+        ),
+      );
+
+    const sources = [...new Set(refs.map((r) => r.source))];
+    if (!sources.includes(source)) source = '';
+    if (sources.length > 1) {
+      const filters = el('div', null, 'fu-sources');
+      for (const name of ['', ...sources]) {
+        const count = name ? refs.filter((r) => r.source === name).length : refs.length;
+        const filter = button(name || 'All', () => {
+          source = name;
+          paint();
+          panel.querySelector('[aria-pressed=true]')?.focus({ preventScroll: true });
+        });
+        filter.append(el('span', String(count)));
+        filter.setAttribute('aria-pressed', String(source === name));
+        filters.append(filter);
+      }
+      panel.append(filters);
+    }
+    const visible = refs.filter((r) => !source || r.source === source);
+    const topics = new Set(visible.filter((r) => r.source === 'CXNotes' && r.topic).map((r) => r.topic));
+    for (const topic of topics) {
+      const calls = visible.filter((r) => r.topic === topic && r.source === 'CXNotes');
+      if (calls.length < 2) continue;
+      const group = el('article', null, 'fu-row fu-pattern');
+      const label = el('h3', 'Related wording in ' + calls.length + ' prior calls');
+      label.prepend(icon('link'));
+      group.append(label, el('strong', topic));
+      for (const r of calls) {
+        group.append(
+          button(r.detail + ' ↘', () => {
+            const node = panel.querySelector('[data-ref="' + refs.indexOf(r) + '"]');
+            node.querySelector('details').open = true;
+            node.scrollIntoView({ block: 'center' });
+            node.querySelector('summary').focus({ preventScroll: true });
+          }),
+        );
+      }
+      panel.append(group);
+    }
+    const stream = el('div', null, 'fu-stream');
+    panel.append(stream);
+    for (const ref of visible) {
       const node = el('article', null, 'fu-row');
       node.dataset.ref = String(refs.indexOf(ref));
-      node.append(el('h3', ref.source + ' · ' + ref.detail), el('strong', ref.title));
-      if (ref.topic) node.append(el('p', 'Related now · ' + ref.topic, 'fu-gap'));
+      node.dataset.source = ref.source;
+      const title = el('h3', ref.source);
+      title.prepend(icon(ref.source));
+      title.append(el('span', ref.detail));
+      node.append(title, el('strong', ref.title));
+      if (ref.topic) node.append(el('p', 'Related now · ' + ref.topic, 'fu-related'));
       const proof = el('details');
       proof.append(el('summary', 'View source'), el('blockquote', ref.quote));
       proof.ontoggle = () => {
         if (proof.open) log('source', 'reference');
       };
-      node.append(proof);
+      const add = button(
+        'Attach to chat',
+        () => {
+          attach({ kind: 'quote', label: ref.source + ' · ' + ref.title, text: ref.detail + '\n' + ref.quote });
+          log('attach', 'reference');
+        },
+        'fu-attach',
+      );
+      add.prepend(icon('clip'));
+      node.append(proof, add);
       if (ref.link) {
         const a = el('a', 'Open original ↗');
         a.href = ref.link;
@@ -300,20 +445,8 @@ window.createFollowUp = function createFollowUp({ jump, attach, draft, toast }) 
         a.rel = 'noopener';
         node.append(a);
       }
-      node.append(
-        button('Attach to chat', () => {
-          attach({ kind: 'quote', label: ref.source + ' · ' + ref.title, text: ref.detail + '\n' + ref.quote });
-          log('attach', 'reference');
-        }),
-      );
-      panel.append(node);
+      stream.append(node);
     }
-    panel.append(
-      button('Refresh sources', () => {
-        refs = null;
-        open('history');
-      }),
-    );
   }
   function compose() {
     const lines = ['Hi everyone,', '', 'Thanks for your time. Here’s my understanding of where we landed.'];
@@ -322,55 +455,214 @@ window.createFollowUp = function createFollowUp({ jump, attach, draft, toast }) 
       if (!group.length) continue;
       lines.push('', { decision: 'Decisions', commitment: 'Next steps', question: 'Still to confirm' }[kind]);
       for (const i of group) {
-        const who = i.owner === 'You' ? 'Me' : i.owner;
-        lines.push('• ' + [who, i.text, i.due].filter(Boolean).join(' — '));
+        const who = i.owner === 'You' ? 'I' : i.owner;
+        const task =
+          kind === 'commitment' && who
+            ? who + ' will ' + i.text.replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())
+            : i.text;
+        const due = i.due && (/^(by|on|before|after) /i.test(i.due) ? i.due : 'by ' + i.due);
+        lines.push('• ' + (due ? task.replace(/\.$/, '') + ' ' + due : task));
       }
     }
-    lines.push('', 'Please let me know if I missed anything.', '', 'Thanks!');
+    lines.push('', 'Please let me know if I missed anything.');
     return lines.join('\n');
   }
+  function initialEmail() {
+    return {
+      account: '',
+      to: '',
+      subject: ('Follow-up' + (board.meeting.title ? ' · ' + board.meeting.title : ''))
+        .replace(/[\r\n]+/g, ' ')
+        .slice(0, 240),
+      ...board.envelope,
+      text: board.email ?? compose(),
+      receipt: board.mailReceipt,
+    };
+  }
+  async function loadAccounts() {
+    const session = key;
+    try {
+      accounts = (await request('mail-accounts', {})).accounts;
+    } catch {
+      if (key !== session) return;
+      accounts = [];
+    }
+    // Never replace the editor while someone is typing.
+    if (tab === 'email') fillAccount?.();
+  }
+
   function emailView() {
-    panel.append(
-      el('h2', 'Follow-up email'),
-      el('p', 'Only visible, open items are included. Review before copying. Nothing is sent.'),
-    );
+    email ??= initialEmail();
+    const receipt = email.receipt;
+    const mail = el('div', null, 'fu-letter');
+    const state = el('span', '', 'fu-status');
+    state.setAttribute('role', 'status');
+    heading('email', 'Follow-up email', 'Drafts only. Review and send in CXMail.', state);
+    panel.append(mail);
+    const from = el('select');
+    const to = el('input');
+    const subject = el('input');
     const area = el('textarea', null, 'fu-email');
     area.setAttribute('aria-label', 'Follow-up email');
-    area.maxLength = 16000;
-    area.value = email ?? board.email ?? compose();
-    area.oninput = () => {
-      email = area.value;
-    };
-    panel.append(
-      area,
-      button(
-        'Copy email',
-        async () => {
-          try {
-            await navigator.clipboard.writeText(area.value);
-            log('copy');
-            toast('Email copied');
-          } catch {
-            area.focus();
-            area.select();
-            toast('Press ⌘C to copy the selected email.');
-          }
-        },
-        'fu-primary',
-      ),
-      button('Save draft', async () => {
-        const value = area.value;
-        await request('email', { text: value });
-        board.email = value;
-        toast('Draft saved in this meeting');
-      }),
-      button('Rebuild from items', () => {
-        if (area.value !== compose() && !window.confirm('Replace this draft with the current meeting items?'))
-          return;
-        email = compose();
-        area.value = email;
-      }),
+    subject.placeholder = 'Add a subject';
+    to.placeholder = 'Add addresses separated by commas, or leave blank';
+    to.autocapitalize = 'none';
+    to.spellcheck = false;
+    for (const [control, label, field, limit] of [
+      [from, 'From', 'account'],
+      [to, 'To', 'to', 2000],
+      [subject, 'Subject', 'subject', 240],
+      [area, '', 'text', 16000],
+    ]) {
+      if (limit) control.maxLength = limit;
+      control.value = email[field];
+      control.oninput = () => {
+        email[field] = control.value;
+        emailDirty = true;
+        notice = '';
+        update();
+      };
+      if (label) {
+        control.setAttribute('aria-label', label);
+        const line = el('label', label, 'fu-field');
+        line.append(control);
+        mail.append(line);
+      } else mail.append(area);
+    }
+    const message = el('p', null, 'fu-message');
+    message.setAttribute('role', 'status');
+    const tools = el('div', null, 'fu-tools');
+    const copy = button('Copy email', async () => {
+      try {
+        await navigator.clipboard.writeText(area.value);
+        log('copy');
+        toast('Email copied');
+      } catch {
+        area.focus();
+        area.select();
+        toast('Press ⌘C to copy the selected email.');
+      }
+    });
+    const rebuild = button('Rebuild from items', () => {
+      if (area.value !== compose() && !window.confirm('Replace this draft with the current meeting items?'))
+        return;
+      area.value = compose();
+      area.oninput();
+    });
+    const saveHere = button('Save locally', () => perform('email'));
+    saveHere.title = 'Save only in this meeting';
+    rebuild.prepend(icon('refresh'));
+    const saveMail = button(
+      receipt ? 'Update CXMail draft' : 'Create draft in CXMail',
+      () => perform('mail-save'),
+      'fu-primary',
     );
+    saveMail.prepend(icon('email'));
+    const openMail = button('Open in CXMail ↗', () => perform('mail-open'), 'fu-open');
+    const retry = button('Reload accounts', async () => {
+      await loadAccounts();
+    });
+    tools.append(rebuild, copy, saveHere, retry, saveMail, openMail);
+    mail.append(tools);
+    panel.append(message);
+    function update() {
+      const linked = !!receipt;
+      const ready = accounts?.some((a) => a.id === email.account);
+      state.textContent = busy
+        ? busy === 'mail-open'
+          ? 'Opening…'
+          : 'Saving…'
+        : emailDirty
+          ? 'Unsaved changes'
+          : linked && board.mailChanges
+            ? 'Local edits'
+            : linked
+              ? 'Saved in CXMail'
+              : board.email != null
+                ? 'Saved locally'
+                : 'Local draft';
+      for (const field of [to, subject, area, saveHere, rebuild]) field.disabled = !!busy;
+      from.disabled = !!busy || linked || !accounts?.length;
+      state.dataset.linked = String(linked && !emailDirty && !board.mailChanges && !busy);
+      saveMail.disabled = !!busy || !ready || !email.subject.trim() || !email.text.trim();
+      openMail.hidden = !linked;
+      openMail.disabled = !!busy;
+      retry.hidden = !accounts || !!accounts.length;
+      const saved = linked && !emailDirty && !board.mailChanges && !board.mailPending;
+      saveMail.hidden = saved;
+      openMail.className = saved ? 'fu-open fu-primary' : 'fu-open';
+      message.textContent =
+        notice ||
+        (board.mailPending
+          ? 'Previous save unconfirmed. Check Drafts in CXMail before retrying.'
+          : !accounts
+            ? 'Loading CXMail accounts…'
+            : !accounts.length
+              ? 'No active CXMail accounts available. You can still save in this meeting.'
+              : linked
+                ? 'Updates use the same draft. Changes saved in CXMail are protected.'
+                : 'Only the fields above go to CXMail. No transcript or history is attached.');
+    }
+    async function perform(op) {
+      if (busy) return;
+      const session = key;
+      const checked = op === 'mail-save' && !!board.mailPending;
+      if (
+        checked &&
+        !window.confirm(
+          'Check Drafts in CXMail first. If the last save succeeded, retrying could create a duplicate. Retry?',
+        )
+      )
+        return;
+      busy = op;
+      notice = '';
+      update();
+      const { text, account, subject, to } = email;
+      const fields = { account, subject, to };
+      try {
+        const result = await request(
+          op,
+          op === 'mail-open' ? {} : { text, ...fields, id: receipt?.id, uid: receipt?.uid, checked },
+        );
+        if (op === 'mail-open') return;
+        sequence++;
+        board.email = text;
+        board.envelope = fields;
+        emailDirty = false;
+        if (op === 'mail-save') {
+          email.receipt = board.mailReceipt = result.receipt;
+          board.mailPending = board.mailChanges = false;
+          notice = 'Saved to CXMail Drafts. Nothing was sent.';
+        } else {
+          board.mailChanges = result?.mailChanges;
+          notice = board.mailChanges ? 'Saved locally. Update the CXMail draft when ready.' : '';
+          toast('Draft saved in this meeting');
+        }
+      } catch (err) {
+        if (key !== session) return;
+        notice = err.publicMessage || 'Connection lost. Check the draft before retrying.';
+        if (op === 'mail-save' && (!err.status || err.status >= 500)) board.mailPending = true;
+      } finally {
+        if (key === session) {
+          busy = null;
+          if (tab === 'email') paint();
+        }
+      }
+    }
+    fillAccount = () => {
+      const selected = receipt?.account || email.account;
+      from.replaceChildren(new Option(accounts ? 'Choose an account' : 'Loading accounts…', ''));
+      for (const a of accounts || []) from.append(new Option(a.email, a.id));
+      from.value = selected || (accounts?.length === 1 ? accounts[0].id : '');
+      if (from.selectedIndex < 0) {
+        from.options[0].text = 'Account unavailable';
+        from.selectedIndex = 0;
+      }
+      if (from.value || !selected) email.account = from.value;
+      update();
+    };
+    fillAccount();
+    if (!accounts) loadAccounts();
   }
   function paint() {
     if (!key || !board) return;
@@ -383,11 +675,14 @@ window.createFollowUp = function createFollowUp({ jump, attach, draft, toast }) 
       ['email', 'Email draft'],
     ]) {
       const b = button(label, () => open(tab === name ? null : name));
+      b.prepend(icon(name));
       b.setAttribute('aria-expanded', String(tab === name));
       bar.append(b);
     }
-    if (missing) bar.append(el('span', missing + ' need' + (missing === 1 ? 's' : '') + ' details', 'fu-gap'));
+    if (missing && tab !== 'items')
+      bar.append(el('span', missing + ' need' + (missing === 1 ? 's' : '') + ' details', 'fu-gap'));
     panel.hidden = !tab;
+    panel.dataset.tab = tab || '';
     panel.replaceChildren();
     if (tab === 'items') tracker();
     if (tab === 'history') historyView();
@@ -415,7 +710,7 @@ window.createFollowUp = function createFollowUp({ jump, attach, draft, toast }) 
     }, 1400);
   }
   function hasUnsavedChanges() {
-    return !!editing || (email != null && email !== board?.email);
+    return !!editing || emailDirty || !!busy;
   }
   function sync(session, review) {
     if (key === session) {
@@ -426,9 +721,11 @@ window.createFollowUp = function createFollowUp({ jump, attach, draft, toast }) 
     sequence++;
     clearTimeout(timer);
     timer = null;
-    board = refs = editing = email = null;
+    board = refs = editing = email = accounts = fillAccount = busy = notice = null;
+    emailDirty = false;
     tab = review ? 'items' : null;
-    showHidden = false;
+    source = '';
+    showHidden = gapsOnly = false;
     seen.clear();
     root.hidden = !key;
     panel.hidden = answers.hidden = true;
@@ -442,7 +739,9 @@ window.createFollowUp = function createFollowUp({ jump, attach, draft, toast }) 
   function preview(msg) {
     if (msg.phase === 'started' && msg.preview) {
       answers.dataset.kind = msg.kind;
-      answers.textContent = 'First look · ' + msg.preview;
+      const label = el('strong', 'First look');
+      label.prepend(icon('time'));
+      answers.replaceChildren(label, el('span', msg.preview));
       answers.hidden = false;
     } else if (answers.dataset.kind === msg.kind) answers.hidden = true;
   }

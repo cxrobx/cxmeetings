@@ -1,223 +1,224 @@
-/* The tracker occupies one line until expanded. Amber is reserved for a gap
-   that can still be settled in the room. */
+/* The workspace follows the available pane, including when chat is docked. */
 #followUp {
-  color: rgb(var(--text-primary));
+  container: workspace / inline-size;
   font-size: 13px;
-  margin: 4px 0 13px;
-}
-#followUp [hidden],
-#followUp[hidden],
-#laterIdeas[hidden] {
-  display: none;
-}
-.fu-bar,
-.fu-meta,
-.fu-line {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.fu-bar {
-  border-bottom: 1px solid rgb(var(--border-default));
-  gap: 12px;
-}
-#followUp button,
-.attention-note button {
-  font: inherit;
-  font-weight: 500;
-  cursor: pointer;
-  color: rgb(var(--text-secondary));
-  background: none;
-  padding: 5px 3px;
-  border: none;
-  border-radius: 4px;
-}
-#followUp .fu-bar button {
-  padding: 8px 1px;
-  border-radius: 0;
-  border-bottom: 2px solid transparent;
-}
-#followUp .fu-bar [aria-expanded='true'] {
   color: rgb(var(--text-primary));
-  border-color: rgb(var(--accent));
+  margin: 5px 0 14px;
+  --line: 1px solid rgb(var(--border-default) / .68);
+  --pane: rgb(var(--bg-surface) / .64);
+  --soft: rgb(var(--text-primary) / .055);
+  --ink: rgb(var(--text-secondary));
+  --sage: color-mix(in srgb, rgb(var(--success)) 73%, rgb(var(--text-primary)));
+  --gold: color-mix(in srgb, rgb(var(--warning)) 76%, rgb(var(--text-primary)));
 }
-#followUp button:hover,
-.attention-note button:hover {
-  color: rgb(var(--text-primary));
-  background: rgb(var(--text-primary) / 0.06);
+#followUp [hidden], #followUp[hidden], #laterIdeas[hidden], .fu-preview[hidden] { display: none }
+#followUp svg, .fu-preview svg {
+  width: 15px; height: 15px; flex: none; fill: none; stroke: currentColor;
+  stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round;
 }
-#followUp button:disabled {
-  opacity: 0.55;
+#followUp button, .attention-note button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; cursor: pointer;
+  font: inherit; font-weight: 500; line-height: 1.4;
+  background: transparent; color: rgb(var(--text-secondary)); border: none;
+  border-radius: 6px; padding: 5px 7px;
 }
-.fu-gap {
-  color: rgb(var(--warning));
+#followUp button:enabled:hover, .attention-note button:hover {
+  color: rgb(var(--text-primary)); background: rgb(var(--text-primary) / .08);
 }
-.fu-bar > span {
-  font-size: 12px;
-  margin-left: auto;
+#followUp :is(button, summary, a, select, textarea, input):focus-visible {
+  outline: 2px solid rgb(var(--accent)); outline-offset: 2px;
 }
-.fu-panel {
-  padding: 12px 0;
-  border-bottom: 1px solid rgb(var(--border-default));
-  overflow-wrap: anywhere;
+#followUp button:disabled { opacity: .55; cursor: default }
+.fu-bar, .fu-meta, .fu-line, .fu-tools, .fu-sources, .fu-panel h3, .fu-heading {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
 }
-.fu-panel h2 {
-  font-size: 18px;
-  letter-spacing: -0.4px;
-  margin: 5px 0 4px;
+.fu-bar { gap: 3px; border-bottom: var(--line); padding: 4px 0 8px }
+#followUp .fu-bar button { padding: 7px 11px; gap: 7px; font-weight: 550; border-radius: 8px }
+#followUp .fu-bar [aria-expanded=true] {
+  background: rgb(var(--bg-surface)); color: rgb(var(--text-primary));
+  box-shadow: inset 0 0 0 1px rgb(var(--border-default) / .75), 0 2px 4px rgb(var(--shadow-color) / .06);
 }
-.fu-panel h3 {
-  font-size: 11px;
-  text-transform: uppercase;
-  color: rgb(var(--text-muted));
-  letter-spacing: 0.75px;
-  margin: 15px 0 4px;
+.fu-bar [aria-expanded=true] svg { color: rgb(var(--accent)) }
+.fu-gap, #followUp .fu-filter-gap { color: var(--gold) }
+.fu-bar > span { margin-left: auto; font-size: 12px; padding: 3px 6px }
+.fu-bar > span::before { content: ''; display: inline-block; width: 6px; height: 6px; margin: 0 7px 2px 0; background: rgb(var(--warning)); border-radius: 50% }
+.fu-panel { padding: 18px 0; overflow-wrap: anywhere; border-bottom: var(--line) }
+.fu-heading { gap: 12px; margin-bottom: 16px }
+.fu-heading > div:first-of-type { flex: 1 1 230px }
+#followUp .fu-heading > svg {
+  width: 38px; height: 38px; padding: 9px; border-radius: 11px;
+  color: var(--sage); background: rgb(var(--success) / .12);
 }
-.fu-panel p,
-.fu-panel blockquote,
-.fu-proof {
-  color: rgb(var(--text-secondary));
-  line-height: 1.5;
-  margin: 6px 0;
+#followUp .fu-panel[data-tab=history] .fu-heading > svg { color: var(--gold); background: rgb(var(--warning) / .11) }
+#followUp .fu-panel[data-tab=email] .fu-heading > svg { color: rgb(var(--accent)); background: rgb(var(--accent) / .11) }
+.fu-panel h2 { margin: 0; font-size: 19px; font-weight: 620; letter-spacing: -.5px; line-height: 1.25 }
+.fu-panel p, .fu-panel blockquote, .fu-proof { color: var(--ink); line-height: 1.5; margin: 4px 0 0 }
+.fu-heading p, .fu-message, .fu-status, .fu-progress { font-size: 12px; color: var(--ink) }
+.fu-panel h3 { margin: 0; font-size: 13px; font-weight: 600 }
+.fu-empty { text-align: center; padding: 24px; border: 1px dashed rgb(var(--border-default)); border-radius: 10px }
+.fu-progress { display: grid; gap: 7px; min-width: 112px; font-variant-numeric: tabular-nums }
+.fu-progress progress { height: 5px; width: 100%; appearance: none; border: none; border-radius: 5px; overflow: hidden }
+.fu-progress progress::-webkit-progress-bar { background: rgb(var(--border-default) / .68) }
+.fu-progress progress::-webkit-progress-value { background: rgb(var(--success)); border-radius: 5px }
+
+/* Commitments are a checklist. Decisions and questions sit beside it when there is room. */
+.fu-board, .fu-aside { display: grid; align-items: start; gap: 12px; min-width: 0 }
+@container workspace (min-width: 720px) {
+  .fu-board:has(.fu-aside:nth-child(2)) { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) }
+  .fu-aside:only-child:has(:nth-child(2 of section)) { grid-template-columns: repeat(2, minmax(0, 1fr)) }
 }
-.fu-row {
-  padding: 9px 0;
-  border-bottom: 1px solid rgb(var(--border-default) / 0.58);
-}
-.fu-row:last-child {
-  border: 0;
-}
-.fu-line {
-  align-items: flex-start;
-  flex-wrap: nowrap;
-}
-.fu-row strong {
-  font-size: 14px;
-  font-weight: 550;
-  line-height: 1.45;
-}
-.fu-row summary {
-  cursor: pointer;
-  margin-top: 5px;
-  font-size: 12px;
-  color: rgb(var(--text-secondary));
-}
-.fu-row a {
-  margin-right: 10px;
-  color: rgb(var(--text-primary));
-}
+.fu-section { min-width: 0; background: var(--pane); border: var(--line); border-radius: 12px; padding: 0 15px }
+.fu-section h3 { padding: 11px 0; border-bottom: var(--line); min-height: 44px }
+.fu-section h3 span, .fu-sources span { font: 11px var(--font-mono); color: var(--ink) }
+.fu-section h3 span { background: var(--soft); padding: 2px 6px; border-radius: 5px }
+.fu-decision h3 svg { color: var(--sage) }
+.fu-question h3 svg { color: var(--gold) }
+#followUp .fu-filter-gap { font-size: 11px; margin-left: auto; background: rgb(var(--warning) / .1); padding: 4px 7px }
+.fu-row { padding: 14px 0; border-bottom: var(--line) }
+.fu-row:last-child { border-bottom: none }
+.fu-line { align-items: flex-start; flex-wrap: nowrap; gap: 10px }
+.fu-row strong { display: block; font-size: 14px; line-height: 1.45; letter-spacing: -.15px; font-weight: 560 }
 #followUp .fu-check {
-  margin-top: 2px;
-  padding: 0;
-  flex: 0 0 16px;
-  height: 16px;
-  border: 1px solid rgb(var(--text-muted));
-  line-height: 14px;
+  margin-top: 2px; padding: 0; flex: 0 0 17px; height: 17px;
+  border: 1.4px solid rgb(var(--text-muted)); border-radius: 5px;
 }
-#followUp .fu-check[aria-pressed='true'] {
-  color: rgb(var(--success));
-  border-color: currentColor;
+#followUp .fu-check:hover { border-color: rgb(var(--success)); background: rgb(var(--success) / .15) }
+#followUp .fu-check[aria-pressed=true] { color: var(--sage); border-color: currentColor }
+.fu-check[aria-pressed=true] + strong { text-decoration: line-through; color: var(--ink) }
+.fu-meta { margin: 7px 0 0 27px; font-size: 12px; gap: 4px; color: var(--ink) }
+.fu-meta > span { display: inline-flex; align-items: center; gap: 5px; margin-right: 7px }
+.fu-meta .fu-gap { background: rgb(var(--warning) / .11); border-radius: 5px; padding: 4px 6px }
+#followUp .fu-meta svg { width: 13px; height: 13px }
+#followUp .fu-time, #followUp .fu-proof button { font: 11px var(--font-mono); background: var(--soft) }
+#followUp .fu-time[aria-expanded=true] { color: rgb(var(--text-primary)); box-shadow: inset 0 0 0 1px rgb(var(--accent)) }
+#followUp .fu-task { margin-left: auto; color: rgb(var(--text-primary)); border: 1px solid rgb(var(--border-default)); padding: 4px 8px }
+.fu-proof, .fu-panel blockquote {
+  border-left: 2px solid rgb(var(--ai-accent)); padding: 9px 12px;
+  background: rgb(var(--bg-primary) / .75); border-radius: 0 8px 8px 0; margin: 9px 0 2px;
 }
-.fu-meta {
-  margin: 3px 0 0 24px;
-  font-size: 12px;
-  gap: 10px;
-  color: rgb(var(--text-muted));
-}
-#followUp .fu-time {
-  font:
-    11px ui-monospace,
-    monospace;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-#followUp .fu-task {
-  margin-left: auto;
-  color: rgb(var(--text-primary));
-}
-#followUp .fu-primary {
-  background: rgb(var(--text-primary));
-  color: rgb(var(--bg-primary));
-  padding: 6px 12px;
-  margin-right: 10px;
-}
-.fu-edit {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-  padding: 10px 0;
-}
-.fu-edit label:nth-child(-n + 2) {
-  grid-column: 1/-1;
-}
+.fu-proof { margin-left: 27px }
+.fu-proof > div + div { margin-top: 6px }
+#followUp .fu-archive { margin-top: 10px; font-size: 12px }
+.fu-edit { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; padding: 14px 0 }
+.fu-edit label:nth-child(-n + 2) { grid-column: 1/-1 }
+.fu-edit label { color: var(--ink); font-size: 12px }
 #followUp :is(input, textarea, select) {
-  display: block;
-  font: inherit;
-  line-height: 1.5;
-  width: 100%;
-  color: inherit;
-  margin-top: 4px;
-  border: 1px solid rgb(var(--border-default));
-  background: rgb(var(--bg-surface));
-  border-radius: 7px;
-  padding: 8px;
+  display: block; font: 13px/1.55 var(--font-sans); width: 100%; min-width: 0;
+  color: rgb(var(--text-primary)); margin-top: 4px; border: var(--line);
+  background: rgb(var(--bg-primary)); border-radius: 7px; padding: 8px;
 }
-#followUp .fu-email {
-  height: 310px;
-  resize: vertical;
-  margin-bottom: 10px;
-  padding: 14px;
+#followUp .fu-primary, #followUp .fu-primary:enabled:hover {
+  color: rgb(var(--accent-ink)); background: rgb(var(--accent)); padding: 8px 13px; font-weight: 600;
 }
-.fu-preview,
-.fu-proof {
-  border-left: 2px solid rgb(var(--ai-accent));
-  padding: 7px 11px;
-  margin-top: 8px;
+#followUp .fu-primary:enabled:hover { filter: brightness(1.08) }
+
+/* Source rail. The dots correspond to the records that can be inspected. */
+.fu-sources { gap: 4px; margin-bottom: 14px; font-size: 12px }
+#followUp .fu-sources [aria-pressed=true] { background: var(--soft); box-shadow: inset 0 0 0 1px rgb(var(--border-default)); color: rgb(var(--text-primary)) }
+.fu-pattern {
+  position: relative; isolation: isolate; overflow: hidden;
+  padding: 14px 16px; border: 1px solid rgb(var(--warning) / .27); border-radius: 10px;
+  background: linear-gradient(105deg, rgb(var(--warning) / .1), transparent 75%), var(--pane);
+  margin-bottom: 12px;
 }
-#laterIdeas {
-  margin: 10px 0;
-  color: rgb(var(--text-secondary));
-  font-size: 13px;
+.fu-pattern h3 { color: var(--gold); font-size: 12px }
+.fu-pattern strong { margin: 7px 0; font-size: 16px }
+#followUp .fu-pattern button { font-size: 12px; margin-right: 6px; background: var(--soft) }
+.fu-stream { margin-left: 16px; border-left: var(--line); padding-left: 28px }
+.fu-stream article { position: relative; --marker: var(--ai-accent) }
+.fu-stream [data-source=CXNotes] { --marker: var(--warning) }
+.fu-stream [data-source=CXTasks] { --marker: var(--success) }
+.fu-stream [data-source=CXMail] { --marker: var(--accent) }
+.fu-stream h3 { font-size: 12px; margin-bottom: 6px; line-height: 18px }
+.fu-stream h3 span { font-weight: 400; color: var(--ink) }
+#followUp .fu-stream h3 svg {
+  position: absolute; top: 10px; left: -43px; width: 29px; height: 29px; padding: 6px; border-radius: 50%;
+  background: linear-gradient(rgb(var(--marker) / .12),rgb(var(--marker) / .12)),rgb(var(--bg-primary));
+  color: color-mix(in srgb, rgb(var(--marker)) 75%, rgb(var(--text-primary)));
+  box-shadow: 0 0 0 4px rgb(var(--bg-primary));
 }
-#laterIdeas > summary {
-  cursor: pointer;
-  padding: 6px 0 10px;
-}
-.card.suggested[data-attention='ambient'],
-.card.suggested[data-attention='suggested'] {
-  box-shadow: none;
-  border-color: rgb(var(--border-default));
-  padding: 11px 14px;
-}
-.attention-note {
-  font-size: 12px;
-  color: rgb(var(--text-muted));
-  margin-bottom: 7px;
-}
-.attention-note strong {
-  color: rgb(var(--text-primary));
-  margin-right: 7px;
-}
-[data-attention='urgent'] .attention-note strong {
-  color: rgb(var(--accent));
-}
-.attention-note button {
-  text-decoration: underline;
-  margin-left: 8px;
-}
-.fu-target {
-  box-shadow: inset 3px 0 rgb(var(--accent));
-  background: rgb(var(--accent) / 0.12);
+.fu-related { font-size: 12px }
+.fu-stream summary, .fu-stream a, #followUp .fu-attach { font-size: 12px; color: var(--ink); cursor: pointer }
+.fu-stream summary { width: fit-content; margin: 8px 0 0; padding: 4px 0 }
+.fu-stream details:not([open]) { display: inline-block; margin-right: 12px }
+.fu-stream a { margin-left: 10px; text-underline-offset: 3px }
+#followUp .fu-attach { background: var(--soft); margin-top: 6px }
+
+/* Compose sheet */
+.fu-letter { background: rgb(var(--bg-surface)); border: var(--line); border-radius: 13px; box-shadow: 0 6px 18px -9px rgb(var(--shadow-color) / .25) }
+.fu-field { display: grid; align-items: center; grid-template-columns: 62px minmax(0,1fr); padding: 3px 0; margin: 0 17px; border-bottom: var(--line); color: var(--ink); font-size: 12px }
+#followUp .fu-letter :is(input,textarea,select) { border: 0; margin: 0; background: transparent; padding: 7px 4px }
+#followUp .fu-letter select { cursor: pointer }
+#followUp .fu-letter input::placeholder { color: rgb(var(--text-muted)) }
+#followUp .fu-field:last-of-type input { font-size: 15px; font-weight: 600 }
+#followUp .fu-letter .fu-email { height: clamp(250px, 38vh, 450px); padding: 16px 18px 28px; resize: vertical; font-size: 14px; line-height: 1.65 }
+#followUp .fu-letter :is(input,textarea,select):focus-visible { outline-offset: -2px }
+.fu-tools { border-top: var(--line); padding: 10px 12px; gap: 4px; font-size: 12px; background: rgb(var(--bg-sidebar) / .6); border-radius: 0 0 13px 13px }
+#followUp .fu-tools .fu-primary { margin-left: auto }
+#followUp .fu-open { background: var(--soft); font-weight: 600 }
+.fu-panel .fu-message { margin-top: 10px }
+.fu-status { display: flex; align-items: center; gap: 6px }
+.fu-status::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: rgb(var(--text-muted)) }
+@container workspace (max-width: 510px) {
+  #followUp .fu-bar button { padding: 6px 5px; font-size: 12px; gap: 4px }
+  .fu-bar > span { display: none }
+  .fu-heading { gap: 8px }
+  .fu-heading > div:first-of-type { flex-basis: 185px }
+  .fu-heading h2 { font-size: 16px }
+  .fu-meta { margin-left: 0 }
+  .fu-tools { gap: 5px }
+  #followUp .fu-tools .fu-primary { margin: 0; flex-grow: 1 }
 }
 
-.fu-preview {
-  font-size: 13px;
-  line-height: 1.45;
-  background: rgb(var(--bg-surface));
-  color: rgb(var(--text-primary));
-  border-radius: 0 6px 6px 0;
+/* Only an urgent offer gets the accent strip. */
+#laterIdeas { margin: 10px 0; color: rgb(var(--text-secondary)); font-size: 13px }
+#laterIdeas > summary { cursor: pointer; padding: 10px 12px; border: 1px dashed rgb(var(--border-default)); border-radius: 8px; background: rgb(var(--bg-sidebar) / .5) }
+#laterIdeas > summary span { font-weight: 550 }
+#laterIdeas > summary small { margin-left: 10px; font-size: 12px; color: rgb(var(--text-muted)) }
+#laterCards { padding: 10px 0 0 12px; border-left: 1px solid rgb(var(--border-default)); margin-left: 15px }
+.card.suggested[data-attention] { border-radius: 12px; box-shadow: none; border-color: rgb(var(--border-default)) }
+.card.suggested[data-attention=urgent] {
+  border-color: rgb(var(--accent) / .6); box-shadow: inset 3px 0 rgb(var(--accent));
+  background: linear-gradient(115deg, rgb(var(--accent) / .075), transparent 60%), rgb(var(--bg-primary));
 }
-.fu-preview[hidden] { display: none; }
-[data-ref] blockquote { margin-inline: 0; }
-#followUp .fu-row > strong { display: block; }
+.card.suggested[data-attention=ambient] { padding: 11px 14px; background: rgb(var(--bg-sidebar) / .55) }
+.card.suggested[data-attention] .card-trigger { font: 13px/1.5 var(--font-sans); color: rgb(var(--text-secondary)); margin: 10px 0 }
+.attention-note { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 12px; color: rgb(var(--text-secondary)); margin: 0 0 12px }
+.attention-note strong { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: rgb(var(--text-primary)) }
+.attention-note strong::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: rgb(var(--ai-accent)) }
+[data-attention=urgent] .attention-note strong::before { background: rgb(var(--accent)); box-shadow: 0 0 0 3px rgb(var(--accent) / .14) }
+.attention-note button { text-decoration: underline; text-underline-offset: 3px; margin-left: auto }
+.fu-target { box-shadow: inset 3px 0 rgb(var(--accent)); background: rgb(var(--accent) / .12) }
+.fu-preview { display: flex; align-items: baseline; gap: 12px; font-size: 13px; line-height: 1.5; padding: 9px 12px; background: rgb(var(--bg-surface)); border-radius: 8px; margin-top: 7px }
+.fu-preview strong { display: inline-flex; gap: 6px; align-items: center; white-space: nowrap; color: rgb(var(--text-secondary)) }
+.fu-preview svg { align-self: center; color: rgb(var(--warning)) }
+.fu-progress strong { color: rgb(var(--text-primary)); font-weight: 640 }
+.fu-status[data-linked=true]::before { background: rgb(var(--success)); box-shadow: 0 0 0 3px rgb(var(--success) / .14) }
+.fu-letter::before {
+  content: ''; display: block; height: 3px; margin: 0 14px;
+  background: repeating-linear-gradient(-52deg, rgb(var(--accent) / .72) 0 10px, transparent 10px 16px, rgb(var(--text-muted) / .55) 16px 26px, transparent 26px 32px);
+}
+#followUp .fu-open.fu-primary { background: rgb(var(--accent)) }
+.fu-pattern::after {
+  content: ''; position: absolute; z-index: -1; inset: 0 0 0 auto; width: 46%;
+  background: repeating-radial-gradient(ellipse 96px 50px at 72% 107%, transparent 0 10px, rgb(var(--warning) / .22) 10px 11px, transparent 11px 18px);
+  mask-image: linear-gradient(90deg,transparent,black);
+}
+
+[data-theme=light] #followUp {
+  --sage: color-mix(in srgb, rgb(var(--success)) 56%, rgb(var(--text-primary)));
+  --gold: color-mix(in srgb, rgb(var(--warning)) 53%, rgb(var(--text-primary)));
+}
+.fu-decision, .fu-question {
+  background: linear-gradient(115deg, rgb(var(--section-tint) / .07), transparent 65%), var(--pane);
+}
+.fu-decision { --section-tint: var(--success) }
+.fu-question { --section-tint: var(--warning) }
+.card.suggested:is([data-attention=suggested], [data-attention=ambient]) .btn-green {
+  background: rgb(var(--text-primary) / .1);
+  color: rgb(var(--text-primary));
+  box-shadow: inset 0 0 0 1px rgb(var(--border-default));
+}
+.card.suggested:is([data-attention=suggested], [data-attention=ambient]) .btn-green:hover {
+  background: rgb(var(--text-primary) / .17);
+}

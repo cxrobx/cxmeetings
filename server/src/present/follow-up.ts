@@ -1,3 +1,4 @@
+import { mailAction } from './mail.js';
 import { Router } from 'express';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -56,11 +57,9 @@ export function followUpRouter(chat?: ChatService) {
         new EventLogger(dir).log('ui.interaction', data);
         return void res.sendStatus(204);
       }
-      if (op === 'email' && typeof b.text === 'string' && b.text.length <= 16000) {
-        changeBoard(dir, (s) => {
-          s.email = b.text;
-        });
-        return void res.sendStatus(204);
+      if (op === 'email' || op.startsWith('mail-')) {
+        await mailAction(req, res, dir);
+        return;
       }
       const { meeting, items } = board(dir);
       if (op === 'history') {
