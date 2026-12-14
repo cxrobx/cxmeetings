@@ -189,6 +189,13 @@ describe('task drafts in the chat', () => {
     expect((await service.fileDraft({ sessionId: SESSION, draftId: done.drafts![0]!.id })).state).toBe('filed');
   });
 
+  it('retains the Follow-up source when reopening a tracker draft', () => {
+    service.draftFromPulse({ sessionId: SESSION, text: 'Prepare the guide', fromTracker: true, due: '2026-12-17' });
+    expect(service.thread(SESSION)[0]).toMatchObject({
+      via: 'follow-up', drafts: [{ source: 'follow-up', due: '2026-12-17' }],
+    });
+  });
+
   it('drafts a pulse item into the chat as its own turn, without asking a model', () => {
     const message = service.draftFromPulse({ sessionId: SESSION, text: 'Agree who owns the tag fix, by Friday', why: 'Nobody took it.' });
     expect(message).toMatchObject({ role: 'assistant', state: 'done', via: 'pulse' });

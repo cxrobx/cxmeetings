@@ -166,20 +166,21 @@ export class ChatService {
     const dbPath = this.dbPath(sessionId);
     if (!existsSync(dbPath)) throw new ChatError('That meeting is not here any more.', 404);
     const why = typeof req.why === 'string' ? req.why.trim() : '';
+    const source = req.fromTracker ? 'follow-up' : 'pulse';
     const origin = req.fromTracker ? 'meeting follow-up' : 'meeting pulse';
     const fields = cleanTaskFields({ title: req.text, due: req.due, body: why ? `From the ${origin}: ${why}` : `From the ${origin}.` });
     if (!fields) throw new ChatError('That pulse item has no text to make a task from.', 400);
     const now = this.deps.now();
     const message: ChatMessage = {
       id: uuidv4(), role: 'assistant', content: req.fromTracker ? 'Check this follow-up, then press File.' : 'A task from the pulse. Check it, then press File.',
-      attachments: [], origin: 'dashboard', state: 'done', via: 'pulse', createdAt: now,
+      attachments: [], origin: 'dashboard', state: 'done', via: source, createdAt: now,
     };
     writeChat(dbPath, sessionId, message);
-    const draft: TaskDraft = { id: uuidv4(), messageId: message.id, source: 'pulse', ...fields, state: 'draft', createdAt: now };
+    const draft: TaskDraft = { id: uuidv4(), messageId: message.id, source, ...fields, state: 'draft', createdAt: now };
     writeTaskDraft(dbPath, sessionId, draft);
     const shown = { ...message, drafts: [draft] };
     this.emitAll({ type: 'chat.message', sessionId, message: shown });
-    this.deps.log(`task drafted from the pulse`);
+    this.deps.log(`task drafted from the ${source}`);
     return shown;
   }
 

@@ -221,7 +221,7 @@ export async function history(meeting: Meeting, topics: string[], home = homedir
           source: 'CXTasks',
           title: r.title,
           detail: 'Current task status',
-          quote: [r.status, r.due_at].filter(Boolean).join(' · '),
+          quote: [r.status.replace(/_/g, ' '), r.due_at].filter(Boolean).join(' · '),
           link: 'cxtasks://task/' + encodeURIComponent(r.id),
         });
       }

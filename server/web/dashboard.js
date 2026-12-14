@@ -4281,7 +4281,7 @@
     var pri = Number(chatTaskValue(d, 'priority'));
     var note = filing ? 'Filing&hellip;'
       : d.state === 'error' ? escapeHtml(d.error || 'Filing failed.')
-      : (d.source === 'pulse' ? 'From the pulse.' : '') + ' Nothing is filed until you press File.';
+      : (d.source === 'follow-up' ? 'From Follow-up. ' : d.source === 'pulse' ? 'From the pulse. ' : '') + 'Nothing is filed until you press File.';
     return '<div class="chat-task ' + evAttr(d.state) + '" data-task-id="' + id + '">' +
       '<div class="chat-task-label">CXTasks task</div>' +
       '<input class="chat-task-title" data-task-field="title" aria-label="Task title" maxlength="200" value="' + evAttr(chatTaskValue(d, 'title')) + '"' + dis + '>' +
@@ -4313,7 +4313,11 @@
     var hit = draft && chatTaskFind(draft.id);
     if (!hit) return;
     hit.message.drafts[hit.index] = draft;
-    if (draft.state === 'filed' || draft.state === 'dismissed') delete chatTaskEdits[draft.id];
+    if (draft.state === 'filed' || draft.state === 'dismissed') {
+      delete chatTaskEdits[draft.id];
+      // Replay has no socket to sync the linked commitment after File or Dismiss.
+      followUp.refresh();
+    }
     chatRenderOne(hit.message.id);
   }
 

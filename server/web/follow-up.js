@@ -124,6 +124,10 @@ window.createFollowUp = function createFollowUp({ jump, attach, draft, toast }) 
       const control = el(name === 'kind' ? 'select' : name === 'text' ? 'textarea' : 'input');
       if (name === 'kind') for (const v of Object.keys(labels)) control.add(new Option(labels[v], v));
       else control.maxLength = limit;
+      if (name === 'due') {
+        control.placeholder = 'YYYY-MM-DD for a task date';
+        control.title = 'Use YYYY-MM-DD for a calendar date. Relative dates stay in the task notes.';
+      }
       control.value = item[name];
       const wrapper = el('label', label);
       wrapper.append(control);

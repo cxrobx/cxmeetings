@@ -10,7 +10,7 @@ import Database from 'better-sqlite3';
  */
 
 export type TaskDraftState = 'draft' | 'filing' | 'filed' | 'dismissed' | 'error';
-export type TaskDraftSource = 'chat' | 'pulse';
+export type TaskDraftSource = 'chat' | 'pulse' | 'follow-up';
 
 export interface TaskDraft {
   id: string;
@@ -102,7 +102,7 @@ function fromRow(row: Record<string, any>): TaskDraft {
   const d: TaskDraft = {
     id: row.id,
     messageId: row.messageId,
-    source: row.source === 'pulse' ? 'pulse' : 'chat',
+    source: row.source === 'pulse' || row.source === 'follow-up' ? row.source : 'chat',
     title: row.title ?? '',
     body: row.body ?? '',
     priority: Number(row.priority ?? DEFAULT_TASK_PRIORITY),

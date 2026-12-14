@@ -29,12 +29,18 @@ test('follow-up is grounded, editable and saved, with one unfiled draft per comm
   await panel.locator('.fu-bar button').first().click();
   await row.getByText('+ Draft task').click();
   const task = page.locator('#chatThread .chat-task.draft').last();
+  await expect(task).toContainText('From Follow-up.');
   await expect(task.locator('[data-task-field="due"]')).toHaveValue('2027-01-08');
   await expect(row.getByText('View draft')).toBeVisible();
   await page.reload();
   await row.getByText('View draft').click();
   await expect(page.locator('#chatThread .chat-task.draft')).toHaveCount(1);
   await expect(task.locator('[data-task-field="title"]')).toHaveValue(/Send a short list/);
+  await task.locator('[data-chat-act=task-file]').click();
+  const ref = page.locator('#chatThread .chat-task-ref').last();
+  await expect(ref).toHaveText(/^T[0-9]+$/);
+  await page.locator('#chatDrawer .chat-x').click();
+  await expect(row.locator('.fu-task')).toHaveText(await ref.innerText());
   expect(watch.problems()).toEqual([]);
 });
 
