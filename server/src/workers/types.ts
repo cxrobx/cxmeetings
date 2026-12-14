@@ -37,6 +37,7 @@ export interface ActionSuggestion {
 }
 
 export interface ActionLifecycle {
+  attention?: import('../intelligence/attention.js').Attention;
   id: string;
   type: string;
   title: string;

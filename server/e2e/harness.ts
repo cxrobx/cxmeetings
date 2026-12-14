@@ -77,7 +77,7 @@ export default async function globalSetup(config: FullConfig): Promise<() => Pro
     throw new Error('Playwright\'s WebKit is not installed. Run: cd server && npx playwright install webkit');
   }
 
-  const home = realpathSync(mkdtempSync('/tmp/mce2e-'));
+  const home = realpathSync(mkdtempSync(join(existsSync('/Volumes/cxb/Offload/tmp') ? '/Volumes/cxb/Offload/tmp' : process.env.TMPDIR || '/tmp', 'mce2e-')));
   if (home === realpathSync(userInfo().homedir)) {
     throw new Error(`Refusing to run: the test HOME resolves to the real home (${home}); the server would unlink the live app's socket.`);
   }

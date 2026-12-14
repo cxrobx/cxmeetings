@@ -172,6 +172,40 @@ test('live cards fold to rows, the dial hides and shows them, and the optional f
     await expect(c1).toBeVisible();
     await expect(c2).toBeVisible();
 
+    // A local read stays beside the coach, including when scrolled down.
+    const preview = page.locator('#coachDock .fu-preview');
+    await serverSays(page, { type: 'ask.state', kind: 'suggest', phase: 'started', preview: 'Who owns the rollout?' });
+    await expect(preview).toBeInViewport();
+    await expect(preview).toContainText('Who owns the rollout?');
+    await serverSays(page, { type: 'ask.state', kind: 'suggest', phase: 'done' });
+    await expect(preview).toBeHidden();
+
+    // Streaming updates must never duplicate a card or interrupt early.
+    const offer = {
+      id: 'e2e-review', type: 'analysis', title: 'Compare costs for 20 and 50 seats',
+      description: 'Check which plan fits the approved budget before the vote.',
+      triggerQuote: 'Can you compare both plans before we decide?', state: 'suggested',
+      attention: { level: 'urgent', why: 'The decision depends on this answer.' },
+    };
+    const urgent = page.locator('#action-e2e-review');
+    const announce = page.locator('#srAnnouncer');
+    await serverSays(page, { type: 'action.suggested', action: { ...offer, streaming: true } });
+    await expect(announce).not.toContainText(offer.title);
+    await serverSays(page, { type: 'action.suggested', action: { ...offer, streaming: false } });
+    await expect(announce).toContainText(offer.title);
+    await expect(urgent).toHaveCount(1);
+    await expect(urgent.getByText('Later', { exact: true })).toBeVisible();
+    await page.screenshot({ path: test.info().outputPath('tiers.png') });
+    await serverSays(page, { type: 'action.suggested', action: {
+      ...offer, attention: { level: 'ambient', why: 'Saved for later.' },
+    } });
+    const shelf = page.locator('#laterIdeas');
+    await expect(urgent).toBeHidden();
+    await shelf.locator('summary').click();
+    await expect(urgent.getByRole('button', { name: 'Approve' })).toBeVisible();
+    await serverSays(page, { type: 'action.status', actionId: offer.id, state: 'running' });
+    await expect(shelf).toBeHidden();
+    await expect(urgent.getByText('Cancel')).toBeVisible();
     await settle(page);
     expect(watch.problems()).toEqual([]);
   } finally {

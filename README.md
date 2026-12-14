@@ -40,6 +40,40 @@ second client.
   fill in the start form ahead of time: agenda, attendees, goals and a
   research brief.
 
+### Using suggestions and follow-up
+
+**Needed now** is reserved for a recent, time-sensitive request or decision
+with a matching quote. Only that level can raise a worker suggestion on Stage
+or in a Mac notification. **Suggested** stays inline. **For later** holds
+lower-confidence ideas, items you defer, and suggestions that time out.
+The shelf closes when the meeting ends. Use **Go to transcript** to check a
+source. No level authorizes work.
+
+**Follow-up** tracks decisions, questions and commitments as people speak.
+Select a timestamp to inspect the evidence, or highlight part of a single
+transcript turn and choose **Track**. Check the owner and date, edit the
+wording, or mark an item resolved. The first pass runs locally on English
+phrases. The meeting pulse can add or revise items using exact quotes.
+Review the list for missed items and incorrect matches.
+
+When you ask the coach for help, **First look** shows a local clue immediately
+when one is available. The fuller answer follows. The automatic wrap-up
+notification highlights one issue at most.
+
+**History** checks local records when opened. Use full attendee names for
+better matches. It surfaces prior commitments, linked CXTasks status,
+CXNotes transcript excerpts, related Onyx meeting notes and recent CXMail
+snippets when available. Repeated wording points to earlier calls where it
+came up. Open each source before assuming the issue is still relevant.
+History stays out of Stage and the automatic prompts. To share an excerpt
+with the chat model, choose **Attach to chat** and send a question.
+
+After Stop, review the list and use **+ Draft task** on a commitment.
+Only **File** in chat sends the reviewed task to CXTasks. Use an ISO date
+such as `2027-01-08` to populate the due field. Relative dates stay in the
+notes. **Email draft** builds a local message from the open items. You can
+edit, save, rebuild and copy it. The app never sends it.
+
 ## Privacy
 
 - Raw audio is never written to disk.
@@ -48,6 +82,16 @@ second client.
 - Every session requires you to confirm that participants have been informed
   before recording starts, and a REC indicator stays visible while it runs.
 - Audio stays on your Mac unless you explicitly enable cloud transcription.
+- Tracker edits and saved email drafts live in the meeting database. Open
+  items inform the existing pulse and meeting chat. Saved email text stays
+  out of both. Dashboard interaction events store a verb, surface, time and
+  optional action ID in that meeting's event log.
+- From `server/`, run `npm run eval:attention -- 2026-10-01` for a read-only,
+  offline replay of saved suggestions in completed calls of at least ten
+  minutes and 1,000 words. The date is optional. It also times local rules
+  on available CXNotes merged transcripts. Output contains only aggregates.
+  The replay uses saved quotes, which can differ from live triage evidence.
+  Local processing times exclude the UI, transport and model response.
 
 Recording laws differ by place. Make sure you have consent from everyone you
 record.

@@ -140,6 +140,8 @@ final class MenuBarRenderTests: XCTestCase {
             ActionSuggestion(type: .summary, title: "Summary: decisions so far", description: "",
                              triggerQuote: "", state: .running),
         ]
+        live.actions[0].attention = .init(level: "suggested")
+        live.actions[1].attention = .init(level: "urgent")
         let liveFeed = MenuBarFeed()
         liveFeed.loadPreview(
             sessions: [], next: nil,

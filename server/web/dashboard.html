@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>Meeting Copilot</title>
+<script src="/vendor/js/marked.min.js"></script>
+<script src="/vendor/js/purify.min.js"></script>
+<script src="/vendor/js/highlight.min.js"></script>
+<link rel="stylesheet" href="/vendor/css/fonts.css">
+<link rel="stylesheet" id="hljsLight" href="/vendor/css/gruvbox-light.min.css">
+<link rel="stylesheet" id="hljsDark" href="/vendor/css/gruvbox-dark.min.css">
+<script>
+  // Applied before first paint so a light-theme user never sees a dark flash.
+  // Inline and dependency-free for that reason, and placed after the two hljs
+  // stylesheets so it can disable the one that doesn't match.
+  //
+  // When the server has dressed the page in the vault's palette it has already
+  // written the vault's mode onto <html>; the stored preference does not get to
+  // override it, or a cream dashboard would load with the dark hljs sheet.
+  (function () {
+    var root = document.documentElement;
+    var vault = root.classList.contains('vault-look');
+    var t = vault ? root.getAttribute('data-theme') : 'dark';
+    if (!vault) {
+      try {
+        var stored = localStorage.getItem('mc-theme');
+        if (stored === 'light' || stored === 'dark') t = stored;
+      } catch (e) { /* private mode — keep the dark default */ }
+    }
+    document.documentElement.setAttribute('data-theme', t);
+    var light = document.getElementById('hljsLight');
+    var dark = document.getElementById('hljsDark');
+    if (light) light.disabled = (t !== 'light');
+    if (dark) dark.disabled = (t === 'light');
+
+    // Inside the Meeting Copilot app the panel is borderless — a transparent,
+    // full-size-content titlebar, so this page owns every pixel including the
+    // 19pt strip the traffic lights sit in.
+    // The class (set here, at first paint, so the header never jumps) is what
+    // the .native rules below key off. Outside the app — a plain browser for
+    // debugging — nothing changes.
+    if (window.__copilotNativeBridge) {
+      root.classList.add('native');
+      try { window.__copilotNativeBridge.setAppearance(t); } catch (e) { /* older app build */ }
+    }
+  })();
+</script>
+<style>@@STYLE@@</style>
+</head>
+<body>
+
+<!-- ─── Header ─────────────────────────────────────────────── -->
+<div class="header" data-drag-region>
+  <div class="header-left">
+    <div class="status-dot" id="statusDot"></div>
+    <h1>Meeting Copilot</h1>
+  </div>
+  <div class="header-center" id="headerTitle"></div>
+  <div class="header-right">
+    <span class="audio-indicator" id="audioIndicator">
+      <span class="audio-dot" id="audioDot"></span>
+      <span id="audioLabel">REC</span>
+      <span class="audio-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+    </span>
+    <span class="ending-hint" id="endingHint" style="display:none"></span>
+    <span class="state-pill idle" id="statePill">Idle</span>
+    <span class="session-timer" id="sessionTimer"></span>
+    <button class="btn btn-ghost" id="newMeetingBtn" style="display:none" onclick="newMeeting()">&larr; New Meeting</button>
+    <button class="btn btn-ghost" id="pauseBtn" type="button" data-pause-act="toggle" style="display:none" title="Pause: nothing is recorded or sent until you resume">Pause</button>
+    <button class="btn btn-green" id="startStopBtn" style="display:none" onclick="toggleSession()">Start</button>
+    <button class="btn btn-ghost btn-sm" id="themeBtn" onclick="toggleTheme()" aria-label="Toggle light and dark theme" title="Toggle theme"></button>
+    <button class="btn btn-ghost btn-sm" id="chatBtn" type="button" data-chat-act="toggle" aria-pressed="false" aria-controls="chatDrawer" title="Chat about the meeting (&#8984;J)">Chat</button>
+    <button class="btn btn-ghost btn-sm" id="stageBtn" onclick="toggleStage()" aria-label="Stage view" title="Stage view (declutters to transcript + prompts)">Stage</button>
+    <button class="btn btn-ghost btn-sm" id="settingsBtn" onclick="openSettings()" aria-label="Settings" title="Settings">&#9881;</button>
+  </div>
+</div>
+
+<div class="pause-banner" id="pauseBanner" role="status" hidden>
+  <span class="pause-text">Paused. Nothing is being recorded or sent. <span class="pause-since" id="pauseSince"></span></span>
+  <button type="button" data-pause-act="resume">Resume</button>
+</div>
+
+<div class="cap-banner" id="capBanner" role="alert" hidden>
+  <span class="cap-text" id="capBannerText"></span>
+  <button type="button" data-cap-act="restart-mic">Restart mic</button>
+</div>
+
+<!-- ─── Stage View (full-screen presentation mode) ──────────── -->
+<div class="stage-view" id="stageView" role="region" aria-label="Stage view">
+  <div class="stage-top" data-drag-region>
+    <span class="stage-rec" id="stageRec"></span>
+    <div class="stage-agenda" id="stageAgenda"></div>
+    <div class="stage-clock">
+      <span class="stage-pill" id="stagePill">Live</span>
+      <span class="stage-timer" id="stageTimer"></span>
+      <button class="stage-exit" onclick="toggleStage()" title="Exit stage view (Esc)">Exit</button>
+    </div>
+  </div>
+  <div class="stage-prompter" id="stagePrompter">
+    <div class="stage-feed" id="stageFeed"></div>
+  </div>
+  <button class="stage-jump" id="stageJump" onclick="stageJumpToLive()">Jump to live &#8595;</button>
+  <div class="stage-wave" id="stageWave" aria-hidden="true"></div>
+  <div class="stage-toasts" id="stageToasts"></div>
+</div>
+
+<!-- ─── Stats Bar ──────────────────────────────────────────── -->
+<div class="stats-bar" id="statsBar">
+  <div class="stat-tile"><div class="stat-label">Segments</div><div class="stat-value" id="statSegments">0</div></div>
+  <div class="stat-tile"><div class="stat-label">Words</div><div class="stat-value" id="statWords">0</div></div>
+  <div class="stat-tile"><div class="stat-label">Pace</div><div class="stat-value" id="statPace">0/m</div></div>
+  <div class="stat-tile"><div class="stat-label">You</div><div class="stat-value" id="statYou">0</div></div>
+  <div class="stat-tile"><div class="stat-label">Meeting</div><div class="stat-value" id="statMeeting">0</div></div>
+  <div class="stat-tile"><div class="stat-label">Suggestions</div><div class="stat-value" id="statActions">0</div></div>
+</div>
+
+<!-- ─── Layout ─────────────────────────────────────────────── -->
+<div class="layout" id="layout">
+
+  <!-- Transcript Column -->
+  <div class="transcript-col" id="transcriptCol">
+    <div class="transcript-header">
+      <div class="transcript-title-row">
+        <span class="transcript-title">Transcript<span class="transcript-order" id="transcriptOrder" style="display:none">Newest first</span></span>
+        <span class="segment-count" id="segCount">0</span>
+      </div>
+      <div class="filter-row">
+        <button class="filter-btn active" onclick="setFilter('all',this)">All</button>
+        <button class="filter-btn" onclick="setFilter('mic',this)">You</button>
+        <button class="filter-btn" onclick="setFilter('meeting',this)">Meeting</button>
+      </div>
+      <input class="transcript-search" id="transcriptSearch" placeholder="Search transcript..." oninput="filterTranscript()">
+    </div>
+    <button class="new-seg-pill" id="newSegPill" style="display:none"></button>
+    <div class="transcript-feed" id="transcriptFeed"></div>
+  </div>
+
+  <!-- Main Column -->
+  <div class="main" id="mainCol">
+    <div id="idleOverlay"></div>
+    <div id="evTabBar" hidden>
+      <div id="evTabStrip" role="tablist" aria-label="Meeting and evidence"></div>
+      <button id="evTabList" class="ev-tab-btn" type="button" data-ev-act="menu" title="All tabs" aria-label="All tabs" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+    </div>
+    <div id="quickActionsSlot"></div>
+    <div class="intel-status" id="intelStatus" style="display:none">
+      <span class="intel-dot"></span>
+      <span id="intelStatusText">Listening</span>
+      <button class="intel-warn" id="intelWarn" style="display:none" aria-label="Recent intelligence errors" title="Recent intelligence errors">&#9888; <span id="intelWarnCount"></span></button>
+    </div>
+    <div id="coachDock"><div id="coachHead"></div><div id="coachSlot"></div><div class="fu-preview" role="status" hidden></div></div>
+    <div id="evView" role="tabpanel"></div>
+    <section id="followUp" hidden aria-label="Meeting follow-up">
+      <div class="fu-bar"></div>
+      <div class="fu-panel" hidden></div>
+    </section>
+    <div id="pulseSlot"></div>
+    <details id="laterIdeas" hidden><summary>For later</summary><div id="laterCards"></div></details>
+    <div id="coachHistory"></div>
+    <div id="discQuietNote" aria-live="polite"></div>
+    <div id="cardFilterBar" role="group" aria-label="Filter cards"></div>
+    <div id="results"></div>
+  </div>
+
+  <!-- TOC Sidebar -->
+  <nav class="toc" id="toc">
+    <div class="agenda-panel hidden" id="agendaPanel">
+      <div class="agenda-header">
+        <span class="agenda-title">Agenda</span>
+        <span class="agenda-progress" id="agendaProgress">0 / 0</span>
+      </div>
+      <div id="agendaItems"></div>
+      <div id="agendaWarnings"></div>
+    </div>
+    <div class="toc-title">Outline</div>
+    <div id="tocEntries"></div>
+  </nav>
+</div>
+
+<aside class="chat-drawer" id="chatDrawer" aria-label="Meeting chat" hidden>
+  <div class="chat-head">
+    <div class="chat-head-text"><div class="chat-title">Chat</div><div class="chat-sub" id="chatSub">About this meeting</div></div>
+    <button class="chat-x" type="button" data-chat-act="close" title="Close (Esc)" aria-label="Close the chat">&times;</button>
+  </div>
+  <div class="chat-thread" id="chatThread" role="log" aria-live="polite"></div>
+  <div class="chat-compose">
+    <div class="chat-chips" id="chatChips"></div>
+    <textarea id="chatInput" rows="2" placeholder="Ask about the meeting&hellip;" aria-label="Ask about the meeting"></textarea>
+    <div class="chat-compose-row">
+      <span class="chat-hint">&#8629; send &middot; &#8679;&#8629; new line &middot; highlight anything and choose Add to chat</span>
+      <button class="btn btn-green btn-sm" type="button" id="chatSend" data-chat-act="send">Send</button>
+    </div>
+  </div>
+</aside>
+<div class="toast-stack" id="toastStack" role="status" aria-live="polite"></div>
+<div id="srAnnouncer" aria-live="polite" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap"></div>
+
+<script>@@SCRIPT@@</script>
+</body>
+</html>

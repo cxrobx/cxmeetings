@@ -190,11 +190,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard let self = self else { return }
             switch action {
             case .approveTop:
-                if let topSuggestion = self.sessionManager.suggestedActions.first {
+                if let topSuggestion = self.sessionManager.suggestedActions.last {
                     self.sessionManager.approveAction(id: topSuggestion.id)
                 }
             case .dismissTop:
-                if let topSuggestion = self.sessionManager.suggestedActions.first {
+                if let topSuggestion = self.sessionManager.suggestedActions.last {
                     self.sessionManager.dismissAction(id: topSuggestion.id)
                 }
             case .toggleSession:

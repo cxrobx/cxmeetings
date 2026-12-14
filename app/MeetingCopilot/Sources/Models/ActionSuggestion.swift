@@ -88,6 +88,10 @@ struct ActionSuggestion: Identifiable, Codable {
     var startedAt: Date?
     var completedAt: Date?
     var result: ActionResult?
+    struct Attention: Codable { let level: String }
+    var attention: Attention?
+    var streaming: Bool?
+    var pendingApproval: Bool?
 
     init(
         id: String = UUID().uuidString,

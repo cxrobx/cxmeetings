@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { v4 as uuidv4 } from 'uuid';
 import Database from 'better-sqlite3';
+import { boardContext } from '../session/follow-up.js';
 import { pulseFromRow } from '../session/store.js';
 import { hideSupersededRollingSummaries } from '../present/replay-actions.js';
 import { readSessionTabs, type StagedTab } from '../prep/staged.js';
@@ -160,16 +161,17 @@ export class ChatService {
    * The pulse's Task button: a draft of one of its items, shown in the chat as
    * a turn of its own. No model is asked; the item already names the step.
    */
-  draftFromPulse(req: { sessionId: string; text: unknown; why?: unknown }): ChatMessage {
+  draftFromPulse(req: { sessionId: string; text: unknown; why?: unknown; due?: string; fromTracker?: boolean }): ChatMessage {
     const { sessionId } = req;
     const dbPath = this.dbPath(sessionId);
     if (!existsSync(dbPath)) throw new ChatError('That meeting is not here any more.', 404);
     const why = typeof req.why === 'string' ? req.why.trim() : '';
-    const fields = cleanTaskFields({ title: req.text, body: why ? `From the meeting pulse: ${why}` : 'From the meeting pulse.' });
+    const origin = req.fromTracker ? 'meeting follow-up' : 'meeting pulse';
+    const fields = cleanTaskFields({ title: req.text, due: req.due, body: why ? `From the ${origin}: ${why}` : `From the ${origin}.` });
     if (!fields) throw new ChatError('That pulse item has no text to make a task from.', 400);
     const now = this.deps.now();
     const message: ChatMessage = {
-      id: uuidv4(), role: 'assistant', content: 'A task from the pulse. Check it, then press File.',
+      id: uuidv4(), role: 'assistant', content: req.fromTracker ? 'Check this follow-up, then press File.' : 'A task from the pulse. Check it, then press File.',
       attachments: [], origin: 'dashboard', state: 'done', via: 'pulse', createdAt: now,
     };
     writeChat(dbPath, sessionId, message);
@@ -398,7 +400,7 @@ export class ChatService {
       agenda: live?.agenda || stored.agenda,
       goals: live?.goals ?? '',
       brief,
-      docs: live ? live.docs(hint) : '',
+      docs: [boardContext(dir), live ? live.docs(hint) : ''].filter(Boolean).join('\n'),
       tabs: readSessionTabs(dir).map((t) => ({ title: t.title, url: t.url, note: t.note })),
     };
   }

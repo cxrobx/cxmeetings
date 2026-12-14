@@ -15,6 +15,7 @@
 | `session.stop` | End the session (idempotent) | — |
 | `session.pause` / `session.resume` | Pause or resume the live meeting (`session/pause.ts`). Paused: frames and chunks are dropped, the Grok stream is closed, the mic watchdog stands down, the pulse's timer reads wait. Resume writes a `[Paused]` row (source `system`, no words) into the transcript. Any client may send them; repeats are harmless | — |
 | `action.approve` | Approve a suggestion (also used for Retry on failed) | `actionId` |
+| `action.later` | Move a pending suggestion to For later in the current session | `actionId` |
 | `action.dismiss` | Dismiss a suggestion | `actionId` |
 | `action.cancel` | Cancel a running action | `actionId` |
 | `action.trigger` | Manually fire a worker (Quick Actions) | `actionType, prompt?, cardContent?, baseWireframe?, baseHtml?` |
@@ -34,7 +35,7 @@
 | Type | Purpose | Key fields |
 |------|---------|------------|
 | `transcript.update` | Segment added/grown (stitcher re-emits same id) | `segment { id, text, source, label, timestamp, wordCount, replace? }` |
-| `action.suggested` | Suggestion card created/streaming update | `action { id, type, title, description, state, streaming?, paramsReady?, pendingApproval? }` |
+| `action.suggested` | Suggestion card created/streaming update | `action { id, type, title, description, state, streaming?, paramsReady?, pendingApproval?, attention?: { level, why, segmentId? } }` |
 | `action.status` | Action lifecycle change | `actionId, state, result?` |
 | `action.stream` | Token delta from a streaming worker | `actionId, delta` |
 | `session.state` | Authoritative session state | `state, sessionId?, message?, startedAt?, title?` |
@@ -52,7 +53,7 @@
 | `pulse.running` | A pulse is being read (20–40s on Opus) | `mode`, `trigger` |
 | `pulse.failed` | A pulse could not be read | `reason`, `mode`, `trigger` |
 | `pulse.closeout` | A timer's close-out (calendar or wrap-up language) found things to settle; the app raises a notification | `body` |
-| `ask.state` | One of the coach's questions was taken (`started`), answered (`done`) or `failed`. The dashboard's buttons show progress from it; the app turns `title`/`body` into a notification when the dashboard is not in front | `kind` (checkin/missed/suggest/wrapup), `phase`, `title?`, `body?`, `empty?` |
+| `ask.state` | One of the coach's questions was taken (`started`), answered (`done`) or `failed`. The dashboard's buttons show progress from it; the app turns `title`/`body` into a notification when the dashboard is not in front | `kind` (checkin/missed/suggest/wrapup), `phase`, `preview?` (local first look on started), `title?`, `body?`, `empty?` |
 | `evidence.tabs` | A staged prep's evidence tabs, once its `meeting.prep` attaches. The dashboard renders them as tabs atop the main column; a reload fetches `GET /present/evidence` instead | `tabs [{ index, title, url, note, snapshot: {kind: image\|pdf\|html, name} \| null }]` |
 | `publish.state` | A card's publish-as-link job moved on: `polishing` → `uploading` → `done` (with `url`) or `failed` (with `error`); `revoked` after Unpublish. Replay pages, which have no WebSocket, poll `GET /present/published` instead | `actionId, phase, url?, error?` |
 | `chat.message` | A meeting chat message was added or changed: the question, the answer as it starts (`state: "streaming"`, empty), and the finished answer (`done`, `error` with `error`, or `cancelled` with what streamed). Idempotent by `message.id`; the app shows menu bar answers from it | `sessionId, message { id, role: user\|assistant, content, attachments[], origin: dashboard\|menubar, state, error?, via?, createdAt }` |
@@ -80,6 +81,12 @@
 | GET | `/prep/staged` | Preps staged ahead of time (`scripts/stage-prep.sh`), soonest meeting first; the start form fills itself from the first. `{ preps: [], skipped: [{file, reason}] }` — `skipped` names files this build can't read |
 | POST | `/meeting/prep` | Pre-meeting prep: email/past-session/vault context + a web-research agent (subscription CLI) → brief + agenda. Body `{ title?, attendees?, notes?, meeting? }` (`meeting` = a `/calendar/upcoming` entry). Streams NDJSON: `{type:"progress",message}`… then `{type:"result",brief,agenda,sources,mode,stats}` or `{type:"error",message}`. Closing the response cancels the agent |
 | GET | `/present` | The dashboard (HTML) |
+| GET | `/present/follow-up/board?session=<uuid>` | Meeting, tracked items with evidence and linked draft status, and saved email if any. Read-only, including on old sessions. |
+| POST | `/present/follow-up/{pin,edit}?session=<uuid>` | JSON with kind, text, owner, due, resolved and hidden. Edit takes an item id and optional changed field names. Pin takes a transcript turn id and an exact quote. Returns the updated board. |
+| POST | `/present/follow-up/draft?session=<uuid>` | An open commitment id creates an editable chat draft or returns the existing message id. Filing remains a separate user action. |
+| POST | `/present/follow-up/email?session=<uuid>` | Save text locally, up to 16,000 characters. |
+| POST | `/present/follow-up/history?session=<uuid>` | Send an empty JSON object to look up matching local sources. Returns references with excerpts. |
+| POST | `/present/follow-up/event?session=<uuid>` | Allowlisted verb and surface plus optional UUID. Writes a session-local `ui.interaction` event. |
 | GET | `/present/actions` / `/present/transcript` / `/present/sessions` | Dashboard data (live or `?session=<id>` replay) |
 | GET | `/present/coach?session=<uuid>` | Coach cards a stored session showed (from `coach_suggestion`; older sessions fall back to the event log's headlines) |
 | GET | `/present/pulse?session=<uuid>` | Meeting pulses a stored session produced, oldest first (`[]` before 2026-09-22) |

@@ -29,6 +29,7 @@ enum ClientMessage: Encodable {
     // even though most outbound messages use underscore ("audio_chunk").
     case audioFlush
     case actionApprove(actionId: String)
+    case actionLater(actionId: String)
     case actionDismiss(actionId: String)
     case actionCancel(actionId: String)
     case actionTrigger(actionType: String, prompt: String?)
@@ -81,6 +82,9 @@ enum ClientMessage: Encodable {
             try container.encode("audio.flush", forKey: .type)
         case .actionApprove(let actionId):
             try container.encode("action.approve", forKey: .type)
+            try container.encode(actionId, forKey: .actionId)
+        case .actionLater(let actionId):
+            try container.encode("action.later", forKey: .type)
             try container.encode(actionId, forKey: .actionId)
         case .actionDismiss(let actionId):
             try container.encode("action.dismiss", forKey: .type)

@@ -11,7 +11,9 @@ Type selection — prefer "mockup" for anything visual:
 - If the discussion describes or asks about a UI surface — a screen, page, view, layout, form, dashboard, table, list view, flow, or "what it should look like" — choose "mockup", even when "research" or "analysis" could also apply. A described interface is a strong mockup signal; do NOT default to "analysis" for it. When in doubt between "mockup" and "analysis"/"research" for something a user would SEE, pick "mockup".
 
 Guidelines:
-- Be specific in your title and description - vague suggestions are useless
+- Title: start with a concrete verb and name the deliverable or question in at most 10 words. Make it intelligible without opening the card. Example: "Compare annual costs for 20 and 50 seats".
+- Description: in one sentence explain the decision this helps and what is missing. Do not repeat the title, manufacture urgency, or make generic offers to summarize. Use only the facts given.
+- Focus on a single useful result. A promise to send something is tracked separately. Avoid assigning the user work or claiming a task was completed.
 - The triggerQuote must be an exact substring from the transcript
 - estimatedDurationSec should be realistic (15-300 seconds)
 - params should contain everything the worker needs to execute

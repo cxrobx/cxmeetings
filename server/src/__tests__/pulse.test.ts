@@ -56,12 +56,12 @@ describe('parsePulse', () => {
     expect(parsePulse(`${ANSWER} (Remember output contract)`, 'pulse')?.status).toBe('drifting');
   });
 
-  it('caps the lists: 2 escalations, 3 close-outs in a pulse, 5 in a close-out', () => {
+  it('caps the lists: 2 escalations, 3 close-outs in a pulse, one in a close-out', () => {
     const many = (n: number) => Array.from({ length: n }, (_, i) => ({ text: `item ${i}`, why: '' }));
     const raw = JSON.stringify({ status: 'stuck', read: 'x', escalations: many(4), closeOut: many(8) });
     expect(parsePulse(raw, 'pulse')?.escalations).toHaveLength(2);
     expect(parsePulse(raw, 'pulse')?.closeOut).toHaveLength(3);
-    expect(parsePulse(raw, 'closeout')?.closeOut).toHaveLength(5);
+    expect(parsePulse(raw, 'closeout')?.closeOut).toHaveLength(1);
   });
 
   it('reads the missed list only in a missed pass, capped at 5', () => {
@@ -93,8 +93,8 @@ describe('buildPulsePrompt', () => {
     expect(p).toContain('about 10 minutes left');
   });
 
-  it('asks for the complete list in a close-out pass', () => {
-    expect(buildPulsePrompt({ ...base, mode: 'closeout', trigger: 'manual' })).toContain('CLOSE-OUT pass');
+  it('asks for a single priority in a close-out pass', () => {
+    expect(buildPulsePrompt({ ...base, mode: 'closeout', trigger: 'manual' })).toContain('Choose one essential next question');
   });
 
   it('hands the previous read back so items stay stable', () => {
@@ -170,7 +170,7 @@ describe('MeetingPulse', () => {
     pulse.requestCloseOut();
     await vi.advanceTimersByTimeAsync(0);
     expect(pulses[0]).toMatchObject({ mode: 'closeout', trigger: 'manual' });
-    expect(ask.mock.calls[0]![0]).toContain('CLOSE-OUT pass');
+    expect(ask.mock.calls[0]![0]).toContain('Choose one essential next question');
   });
 
   it('runs a close-out five minutes before the calendar end, and keeps them coming after', async () => {

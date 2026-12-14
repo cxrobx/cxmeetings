@@ -151,7 +151,7 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
             return
         }
         // Suggest answers in seconds; a "started" banner would only flash.
-        if ask.phase == "started" && ask.kind == "suggest" { return }
+        if ask.phase == "started" && ask.kind == "suggest" && (ask.body ?? "").isEmpty { return }
         guard let title = ask.title, !title.isEmpty else { return }
 
         let content = UNMutableNotificationContent()

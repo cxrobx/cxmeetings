@@ -89,7 +89,7 @@ export class IntelligenceEngine extends EventEmitter {
    * in-progress card). `id` is stable across one suggestion's updates.
    */
   private partialSuggestionCallback:
-    | ((update: { id: string; partial: PartialSuggestion; final: ActionSuggestion | null; done: boolean }) => void)
+    | ((update: { id: string; evidence: string; partial: PartialSuggestion; final: ActionSuggestion | null; done: boolean }) => void)
     | null = null;
   private contextSummaryCallback:
     | ((summary: { summary: string; windowStart: number; windowEnd: number }) => void)
@@ -104,7 +104,7 @@ export class IntelligenceEngine extends EventEmitter {
   }
 
   onPartialSuggestion(
-    callback: (update: { id: string; partial: PartialSuggestion; final: ActionSuggestion | null; done: boolean }) => void,
+    callback: (update: { id: string; evidence: string; partial: PartialSuggestion; final: ActionSuggestion | null; done: boolean }) => void,
   ): void {
     this.partialSuggestionCallback = callback;
   }
@@ -478,7 +478,7 @@ export class IntelligenceEngine extends EventEmitter {
     let lastParamsReady = false;
     const emit = (final: ActionSuggestion | null, done: boolean): void => {
       if (!this.partialSuggestionCallback) return;
-      this.partialSuggestionCallback({ id: sid, partial: parsePartialSuggestion(buffer), final, done });
+      if (!signal.aborted) this.partialSuggestionCallback({ id: sid, evidence: triageResult.triggerQuote, partial: parsePartialSuggestion(buffer), final, done });
     };
     const onDelta = (chunk: string): void => {
       buffer += chunk;
@@ -490,10 +490,10 @@ export class IntelligenceEngine extends EventEmitter {
       if (partial.paramsReady && !lastParamsReady) {
         lastParamsReady = true;
         lastEmit = now;
-        this.partialSuggestionCallback({ id: sid, partial, final: null, done: false });
+        if (!signal.aborted) this.partialSuggestionCallback({ id: sid, evidence: triageResult.triggerQuote, partial, final: null, done: false });
       } else if (now - lastEmit > 50) {
         lastEmit = now;
-        this.partialSuggestionCallback({ id: sid, partial, final: null, done: false });
+        if (!signal.aborted) this.partialSuggestionCallback({ id: sid, evidence: triageResult.triggerQuote, partial, final: null, done: false });
       }
     };
 
@@ -562,7 +562,7 @@ export class IntelligenceEngine extends EventEmitter {
         type: result.type,
         title: result.title,
         description: result.description,
-        triggerQuote: result.triggerQuote,
+        triggerQuote: result.triggerQuote || triageResult.triggerQuote,
         estimatedDurationSec: result.estimatedDurationSec,
         params: result.params,
       };

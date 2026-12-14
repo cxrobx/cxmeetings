@@ -130,6 +130,8 @@ fi
 cp -R "$PROJECT_DIR/server/dist/" "$APP_BUNDLE/Contents/Resources/server/dist/"
 cp "$PROJECT_DIR/server/package.json" "$APP_BUNDLE/Contents/Resources/server/"
 
+cp -R "$PROJECT_DIR/server/web" "$APP_BUNDLE/Contents/Resources/server/web"
+
 # Copy vendored dashboard assets (marked/DOMPurify/highlight.js/fonts) —
 # served at /vendor; index.ts resolves them at dist/../vendor.
 if [ ! -f "$PROJECT_DIR/server/vendor/js/marked.min.js" ]; then

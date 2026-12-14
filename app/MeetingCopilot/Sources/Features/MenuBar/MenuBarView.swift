@@ -687,6 +687,7 @@ private struct CopilotSection: View {
                 SuggestionRow(
                     action: action,
                     approve: { sessionManager.approveAction(id: action.id) },
+                    later: { sessionManager.saveForLater(id: action.id) },
                     dismiss: { sessionManager.dismissAction(id: action.id) }
                 )
             }
@@ -719,14 +720,17 @@ private struct CopilotSection: View {
 private struct SuggestionRow: View {
     let action: ActionSuggestion
     let approve: () -> Void
+    let later: () -> Void
     let dismiss: () -> Void
     @Environment(\.menuBarTheme) private var theme
+
+    private var urgent: Bool { action.attention?.level == "urgent" }
 
     var body: some View {
         HStack(alignment: .top, spacing: 9) {
             Image(systemName: action.type.icon)
                 .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(theme.accent)
+                .foregroundStyle(urgent ? theme.accent : theme.textSecondary)
                 .frame(width: 16, height: 16)
             VStack(alignment: .leading, spacing: 6) {
                 VStack(alignment: .leading, spacing: 1) {
@@ -734,20 +738,25 @@ private struct SuggestionRow: View {
                         .font(theme.font(12, .medium))
                         .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
-                    Text(action.type.displayName)
+                    Text(urgent ? "Needed now · " + action.type.displayName : action.type.displayName)
                         .font(theme.font(10.5))
-                        .foregroundStyle(theme.textSubtle)
+                        .foregroundStyle(urgent ? theme.accent : theme.textSubtle)
                 }
                 HStack(spacing: 6) {
                     Button("Approve", action: approve)
                         .buttonStyle(PillButtonStyle(kind: .primary, small: true))
+                    if action.attention != nil {
+                        Button("Later", action: later)
+                            .buttonStyle(PillButtonStyle(kind: .normal, small: true))
+                            .help("Keep this idea in For later until the meeting ends")
+                    }
                     Button("Dismiss", action: dismiss)
                         .buttonStyle(PillButtonStyle(kind: .normal, small: true))
                 }
             }
             Spacer(minLength: 0)
         }
-        .modifier(CardStyle(border: theme.borderSubtle, padding: 10))
+        .modifier(CardStyle(border: urgent ? theme.accent : theme.borderSubtle, padding: 10))
     }
 }
 

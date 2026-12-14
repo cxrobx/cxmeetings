@@ -11,7 +11,7 @@
  * Prints {"sessionId", "title"} as JSON.
  */
 import { randomUUID } from 'node:crypto';
-import { writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { homedir, userInfo } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -33,6 +33,22 @@ const { SessionStore } = await import(pathToFileURL(join(serverDir, 'dist', 'ses
 const store = new SessionStore();
 store.createSession(SEED_TITLE, [], 'Brightline reporting\nKey events tracking\nTraining Portal timeline', 'Rory, Eli Park');
 const t0: number = store.getSession().startedAt;
+
+// Two local calls about the same deliverable, plus an unrelated namesake.
+for (const day of [1, 2, 3]) {
+  const base = join(homedir(), 'Documents', 'CXNotesRecordings');
+  const name = '2026-01-0' + day + '_14-30-00_session';
+  const recording = join(base, 'recordings', name);
+  const processed = join(base, 'processed', name);
+  mkdirSync(recording, { recursive: true });
+  mkdirSync(processed, { recursive: true });
+  writeFileSync(join(recording, 'manifest.json'), JSON.stringify({
+    endTime: t0 - day * 86400000,
+    meetingContext: { participants: day === 3 ? 'Eli Stone' : 'Eli Park', title: 'Reporting kickoff' },
+  }));
+  writeFileSync(join(processed, 'merged_transcript.txt'),
+    '[02:10 - 02:15] Client: We agreed on a short list of questions for Brightline.');
+}
 
 const lines: Array<['mic' | 'meeting', string, number]> = [
   ['meeting', 'Thanks for making time. Eli is joining in a minute.', 20],

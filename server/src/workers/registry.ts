@@ -280,11 +280,25 @@ export class WorkerRegistry extends EventEmitter {
     }
   }
 
+  // Time limits prominence. A deferred idea still requires a fresh approval
+  // and the normal meeting-end sweep expires it along with every other idea.
+  defer(actionId: string): boolean {
+    const action = this.actions.get(actionId);
+    if (!action?.attention || action.state !== 'suggested' || action.pendingApproval) return false;
+    this.clearSuggestionTimer(actionId);
+    if (action.attention.level !== 'ambient') {
+      action.attention = { ...action.attention, level: 'ambient', why: 'Saved for later in this meeting.' };
+      this.emit('action.deferred', action);
+    }
+    return true;
+  }
+
   private startSuggestionTtl(actionId: string): void {
     const timer = setTimeout(() => {
       this.suggestionTimers.delete(actionId);
       const current = this.actions.get(actionId);
       if (!current || current.state !== 'suggested') return;
+      if (this.defer(actionId)) return;
       current.state = 'expired';
       current.completedAt = Date.now();
       this.emit('action.status', current);

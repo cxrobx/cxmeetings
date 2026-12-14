@@ -78,7 +78,7 @@ export interface GatherOptions {
   selfNames?: string[];
 }
 
-const DEFAULT_SELF_NAMES = ['chris', 'christopher', 'chris robinson', 'christopher robinson', 'cx'];
+export const DEFAULT_SELF_NAMES = ['chris', 'christopher', 'chris robinson', 'christopher robinson', 'cx'];
 
 const FREE_MAIL_DOMAINS = new Set([
   'gmail.com', 'googlemail.com', 'yahoo.com', 'hotmail.com', 'outlook.com', 'live.com',

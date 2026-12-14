@@ -24,6 +24,9 @@ import { setLlmBudgetExceededHandler } from './api/budget.js';
 import { AgendaTracker, type AgendaStatus } from './intelligence/agenda.js';
 import { FactCheckMonitor, type FactFlag } from './intelligence/factcheck.js';
 import { CoachMonitor, type CoachAskPartial, type CoachStartOptions, type CoachSuggestion } from './intelligence/coach.js';
+import { boardContext, changeBoard, currentItems } from './session/follow-up.js';
+import { quickRead } from './intelligence/commitments.js';
+import { AttentionPolicy } from './intelligence/attention.js';
 import { MeetingPulse, askAnswerText, type MeetingPulseResult, type PulseTrigger } from './intelligence/pulse.js';
 import { inCliLane } from './intelligence/cli-lane.js';
 import { WorkerRegistry } from './workers/registry.js';
@@ -126,6 +129,7 @@ type InboundMessage =
   | { type: 'session.pause' }
   | { type: 'session.resume' }
   | { type: 'action.approve'; actionId: string }
+  | { type: 'action.later'; actionId: string }
   | { type: 'action.dismiss'; actionId: string }
   | { type: 'action.cancel'; actionId: string }
   | {
@@ -210,6 +214,7 @@ type OutboundMessage =
         estimatedDurationSec: number;
         state: string;
         createdAt: string; // ISO-8601
+        attention?: ActionLifecycle['attention'];
         streaming?: boolean;
         paramsReady?: boolean;
         pendingApproval?: boolean;
@@ -288,6 +293,7 @@ type OutboundMessage =
       type: 'ask.state';
       kind: AskKind;
       phase: 'started' | 'done' | 'failed';
+      preview?: string;
       title?: string;
       body?: string;
       /** done with no answer: Suggest found nothing worth saying. */
@@ -449,6 +455,7 @@ const callBridge = new CallBridge();
 // A big-picture read every 5 minutes on the subscription CLI, and a close-out
 // pass near the end. COPILOT_PULSE=0 turns it off.
 const pulse = new MeetingPulse();
+let attention = new AttentionPolicy();
 let sessionPulses: MeetingPulseResult[] = [];
 
 type AskKind = 'checkin' | 'missed' | 'wrapup' | 'suggest';
@@ -457,6 +464,25 @@ const ASK_KIND_BY_TRIGGER: Partial<Record<PulseTrigger, AskKind>> = {
   missed: 'missed',
   manual: 'wrapup',
 };
+// Return the first useful local answer in the same socket turn. Never make
+// someone wait for the deeper read to see a gap we already know about.
+function firstLook(kind: AskKind): string {
+  const now = Date.now();
+  if (kind === 'checkin') {
+    const stats = monitorSpeakerStats();
+    if (stats && stats.micWords + stats.meetingWords >= 60) {
+      return 'Your mic accounts for ' + Math.round(stats.micWords * 100 / (stats.micWords + stats.meetingWords)) + '% of the words so far.';
+    }
+  }
+  if (kind === 'suggest' && lastCoachSuggestion && lastCoachSuggestion.expiresAt > now && !lastCoachSuggestion.asked) {
+    return lastCoachSuggestion.phrasing;
+  }
+  const quick = quickRead(currentItems(sessionStore?.directory), kind === 'suggest' || kind === 'wrapup', now);
+  if (quick) return quick;
+  const recent = pulse.latest();
+  if (!recent || now - recent.createdAt > 150_000) return '';
+  return (kind === 'missed' ? recent.missed[0]?.text : '') || recent.escalations[0]?.text || recent.closeOut[0]?.text || '';
+}
 const ASK_QUESTION: Record<AskKind, string> = {
   checkin: 'How am I doing?',
   missed: 'Missed anything?',
@@ -508,6 +534,12 @@ pulse.on('skipped', (d: { reason: string }) => {
   eventLogger?.log('pulse.skipped', d);
 });
 pulse.on('pulse', (p: MeetingPulseResult) => {
+  if (sessionStore && p.amendments?.length) {
+    try {
+      changeBoard(sessionStore.directory, s => { s.amendments = s.amendments.concat(p.amendments!).slice(-120); });
+    } catch { debugLog('[Tracker] could not save pulse changes'); }
+    delete p.amendments;
+  }
   sessionPulses.push(p);
   try {
     sessionStore?.addPulse(p);
@@ -529,8 +561,8 @@ pulse.on('pulse', (p: MeetingPulseResult) => {
   if (kind) {
     broadcast({ type: 'ask.state', kind, phase: 'done', ...askAnswerText(p) });
     settlePulseWaiters(kind, { ok: true, pulse: p, ...askAnswerText(p) });
-  } else if (p.mode === 'closeout' && p.closeOut.length + p.escalations.length > 0) {
-    const first = [...p.escalations, ...p.closeOut].slice(0, 2).map((i) => i.text);
+  } else if (p.mode === 'closeout' && p.closeOut.length + p.escalations.length > 0 && attention.notifyCloseOut(Date.now())) {
+    const first = [...p.closeOut, ...p.escalations].slice(0, 1).map((i) => i.text);
     broadcast({ type: 'pulse.closeout', body: first.join(' · ') });
   }
 });
@@ -1018,6 +1050,8 @@ async function handleInboundMessage(message: InboundMessage, reply?: ReplyFn): P
 
       // Create new session
       sessionIsRehearsal = message.rehearsal === true;
+      attention = new AttentionPolicy();
+      injectedSuggestionIds.clear();
       sessionStore = new SessionStore();
       sessionStore.createSession(message.title ?? '', message.projectNames ?? [], message.agenda, message.attendees);
 
@@ -1244,6 +1278,7 @@ async function handleInboundMessage(message: InboundMessage, reply?: ReplyFn): P
           wordCountProvider: () => store.getTranscript().reduce((sum, r) => sum + (r.wordCount || 0), 0),
           goalsProvider: () => meetingGoals,
           agendaProvider: agendaForPulse,
+          trackerProvider: () => boardContext(store.directory),
           coachProvider: () => sessionCoachSuggestions.map((s) => s.headline),
           pauseProvider: () => pauseClock.snapshot(),
           talkShareProvider: () => {
@@ -1559,6 +1594,10 @@ async function handleInboundMessage(message: InboundMessage, reply?: ReplyFn): P
       break;
     }
 
+    case 'action.later':
+      if (sessionActive) registry.defer(message.actionId);
+      break;
+
     case 'action.dismiss': {
       registry.dismiss(message.actionId);
       eventLogger?.log('action.dismissed', { actionId: message.actionId });
@@ -1632,7 +1671,8 @@ async function handleInboundMessage(message: InboundMessage, reply?: ReplyFn): P
         ackRequest(requester, { ok: true, kind });
       }
       eventLogger?.log('pulse.request', { kind });
-      broadcast({ type: 'ask.state', kind, phase: 'started', title: ASK_QUESTION[kind], body: 'Reading the meeting\u2026 about 30 seconds.' });
+      const preview = firstLook(kind);
+      broadcast({ type: 'ask.state', kind, phase: 'started', preview, title: preview ? 'First look · checking the meeting' : ASK_QUESTION[kind], body: preview || 'Reading the meeting…' });
       if (kind === 'checkin') pulse.requestCheckIn();
       else if (kind === 'missed') pulse.requestMissed();
       else pulse.requestCloseOut();
@@ -1655,7 +1695,8 @@ async function handleInboundMessage(message: InboundMessage, reply?: ReplyFn): P
       ackRequest(requester, { ok: true, kind: 'suggest' });
       const focus = (message.focus ?? '').toString();
       eventLogger?.log('coach.ask', { focusLength: focus.length });
-      broadcast({ type: 'ask.state', kind: 'suggest', phase: 'started' });
+      const preview = focus.trim() ? '' : firstLook('suggest');
+      broadcast({ type: 'ask.state', kind: 'suggest', phase: 'started', preview, title: 'First look', body: preview });
       coach.askNow(focus, coachOptions()).then((card) => {
         // The card itself arrives as coach.suggestion (coach.on('suggestion')).
         broadcast(card
@@ -1965,6 +2006,7 @@ function broadcastActionCard(action: ActionLifecycle): void {
       triggerQuote: action.triggerQuote,
       estimatedDurationSec: action.estimatedDurationSec,
       state: action.state,
+      attention: action.attention,
       streaming: action.streaming ?? false,
       paramsReady: action.paramsReady ?? false,
       pendingApproval: action.pendingApproval ?? false,
@@ -1978,7 +2020,8 @@ function broadcastActionCard(action: ActionLifecycle): void {
 // if pre-approved), the worker launches immediately — no waiting for the rest.
 const injectedSuggestionIds = new Set<string>();
 
-intelligence.onPartialSuggestion(({ id, partial, final, done }) => {
+intelligence.onPartialSuggestion(({ id, evidence, partial, final, done }) => {
+  if (!sessionActive || !sessionStore) return;
   if (!done) {
     if (!partial.type || !partial.title) return; // need enough to show a card
 
@@ -1998,6 +2041,7 @@ intelligence.onPartialSuggestion(({ id, partial, final, done }) => {
         estimatedDurationSec: partial.estimatedDurationSec,
         params,
       });
+      action.attention = attention.classify(action.type, evidence, sessionStore.getTranscript(), Date.now());
       if (params) action.paramsReady = true;
       broadcastActionCard(action);
       return;
@@ -2046,6 +2090,15 @@ intelligence.onPartialSuggestion(({ id, partial, final, done }) => {
     : registry.suggest(final); // never created a streaming card → normal path
   injectedSuggestionIds.delete(id);
   if (!action) return; // dedup filtered or dropped
+  const turns = sessionStore.getTranscript();
+  action.attention = action.attention
+    ? attention.settle(action.attention, turns, Date.now())
+    : attention.classify(action.type, evidence || final.triggerQuote, turns, Date.now());
+  // Show the same evidence that earned the ranking. Never present generated
+  // or unmatched text as a verbatim quote.
+  const source = turns.find(t => t.id === action.attention?.segmentId && !t.redacted);
+  const trigger = evidence || final.triggerQuote;
+  action.triggerQuote = source ? (trigger && source.text.includes(trigger) ? trigger : source.text) : '';
 
   if (sessionStore) {
     sessionStore.addAction({
@@ -2059,7 +2112,7 @@ intelligence.onPartialSuggestion(({ id, partial, final, done }) => {
       createdAt: action.createdAt,
     });
   }
-  eventLogger?.log('action.suggested', { actionId: action.id, type: action.type, title: action.title });
+  eventLogger?.log('action.suggested', { actionId: action.id, type: action.type, attention: action.attention.level });
   broadcastActionCard(action);
 });
 
@@ -2125,6 +2178,10 @@ function persistActionPostSession(sessionId: string, action: ActionLifecycle): v
   }
 }
 
+registry.on('action.deferred', (action: ActionLifecycle) => {
+  eventLogger?.log('action.deferred', { actionId: action.id });
+  broadcastActionCard(action);
+});
 registry.on('action.status', (action: ActionLifecycle) => {
   if (sessionStore) {
     sessionStore.updateAction(action.id, {

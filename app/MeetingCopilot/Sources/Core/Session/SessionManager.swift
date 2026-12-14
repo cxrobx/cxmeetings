@@ -149,7 +149,7 @@ final class SessionManager {
     // MARK: - Computed Properties
 
     var suggestedActions: [ActionSuggestion] {
-        actions.filter { $0.state == .suggested }
+        actions.filter { $0.state == .suggested && $0.attention?.level != "ambient" && $0.pendingApproval != true }
     }
 
     var runningActions: [ActionSuggestion] {
@@ -844,6 +844,13 @@ final class SessionManager {
         }
     }
 
+    func saveForLater(id: String) {
+        // Wait for the server to confirm the move before hiding the card.
+        Task {
+            try? await webSocketClient.send(.actionLater(actionId: id))
+        }
+    }
+
     func dismissAction(id: String) {
         guard let index = actions.firstIndex(where: { $0.id == id }) else { return }
         actions[index].state = .cancelled
@@ -875,7 +882,17 @@ final class SessionManager {
             }
 
         case .actionSuggested(let action):
-            actions.append(action)
+            // The same id arrives for each streamed delta. Only an actionable,
+            // settled urgent card should interrupt another app.
+            let index = actions.firstIndex { $0.id == action.id }
+            let alreadyFinal = index.map { actions[$0].streaming != true } ?? false
+            if let index { actions[index] = action } else { actions.append(action) }
+            if action.attention?.level == "ambient" {
+                if alreadyFinal { NotificationManager.shared.clearSuggestionNotification(actionId: action.id) }
+                break
+            }
+            guard !alreadyFinal, action.streaming != true, action.pendingApproval != true, action.state == .suggested,
+                  action.attention?.level == "urgent" else { break }
             NotificationManager.shared.postSuggestionNotification(
                 actionId: action.id,
                 actionTitle: action.title,
