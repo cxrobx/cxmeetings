@@ -19,6 +19,7 @@
  */
 import { isJevAvailable, jevAsk, noul, redactForJev, type JevQuestion } from '../api/jev.js';
 import { isOpenAiApiAvailable } from '../api/openai.js';
+import { noteOpenAiError } from '../api/openai-quota.js';
 import { beginLlmRequest, recordLlmUsage } from '../api/budget.js';
 import { log } from '../logging.js';
 
@@ -204,6 +205,9 @@ export const decisionsMomentGate: MomentGate = async (tail, signal) => {
     return { open, reason: open ? 'signal' : 'quiet', worth, asked, pushback, latencyMs };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
+    // The gate calls OpenAI by fetch, outside api/openai.ts, so it reports a
+    // spent limit itself.
+    noteOpenAiError(error);
     log('intelligence/moment-gate', `decisions gate failed open: ${message}`);
     return { ...OPEN_UNGATED, reason: 'error', latencyMs: Date.now() - started };
   } finally {

@@ -1,6 +1,6 @@
 # Known Gotchas
 
-Organized by category. 36 items + recovery playbook, condensed format. Original numbering preserved (gaps intentional).
+Organized by category. 37 items + recovery playbook, condensed format. Original numbering preserved (gaps intentional).
 
 ## Index
 
@@ -42,6 +42,7 @@ Organized by category. 36 items + recovery playbook, condensed format. Original 
 | 34 | Releasing an AVAudioEngine can deadlock inside Core Audio — never touch the mic engine on the main thread | Environment |
 | 35 | A pinned mic that fails in a call loops restarts; an unbounded Core Audio start leaves Start stuck in priming | Environment |
 | 36 | `ship.sh` fails `MicEngineQueueTests` when the Mac's coreaudiod is wedged; the e2e gate needs Playwright's WebKit in the cache | Deployment |
+| 37 | OpenAI's own spend limit is invisible to the session budget — one refusal moves every lane to the subscription | External APIs |
 | — | **Recovery playbook** (system-wide SCK silence, server crash loops, zombie processes) | — |
 
 Standard categories: Environment, Database, Backend, Frontend, Security, Deployment, External APIs
@@ -285,6 +286,13 @@ this default.
 **Solution** (applied 2026-09-25): after the answer returns, check `signal.aborted` yourself (`chat/service.ts`, marks it `cancelled`). `openaiFastResearchStream` counts a stream with no usage at a pessimistic estimate (`estimatedUsage`, three characters a token).
 **Check**: `__tests__/chat.test.ts` ("keeps what streamed when stopped") uses an answerer that resolves on abort, the SDK's shape; `__tests__/openai-usage.test.ts` fakes a stream that ends without `response.completed`. Both fail without the fix (verified).
 **Pattern**: `server/src/api/openai.ts` (`estimatedUsage`), `server/src/chat/service.ts` (`answerTurn`).
+
+### 37. OpenAI's Own Spend Limit Is Invisible to the Session Budget — One Refusal Moves Every Lane to the Subscription
+**Symptom**: `server.log` fills with `429 Your project has reached its configured enforced spend limit` and `TRIAGE_API_DEGRADED` every two minutes for a whole meeting (2026-12-04, 10:31: 230 refused calls in 35 minutes). Cards, the coach, the agenda and the chat still answered, each through its own per-call fallback, after a wasted OpenAI attempt every time.
+**Cause**: `api/budget.ts` counts what this server spends in a session. The project's limit is on OpenAI's side and is shared with everything else on the key (evals, other tools), so it can be spent before a meeting starts. Nothing treated the refusal as a state: each lane retried OpenAI on every call.
+**Solution** (applied 2026-12-19): `api/openai-quota.ts`. A quota refusal (`insufficient_quota`, "spend limit", "exceeded your current quota"; a rate-limit 429 is not one) makes `isOpenAiApiAvailable()` false for `COPILOT_OPENAI_QUOTA_RETRY_MS` (5 minutes), so every caller takes its subscription branch with no OpenAI attempt. The next call after the wait is the probe; a success restores OpenAI. A meeting start always probes. The dashboard badge and `events.jsonl` (`OPENAI_QUOTA_BLOCKED` / `OPENAI_QUOTA_RESTORED`) say it once per outage. Two things are lost while it lasts: the chat cannot draft tasks (the CLI path has no `draft_task`), and the Decisions gate is open, so every coach trigger reaches the model.
+**Check**: `__tests__/openai-quota.test.ts` (one refusal, then ten calls that never reach OpenAI; probe and recovery; the gate). Four of its six fail with the latch removed from `isOpenAiApiAvailable` (verified). A new direct OpenAI call must go through `tracked()` in `api/openai.ts`, or report its failure with `noteOpenAiError` as the Decisions gate does.
+**Pattern**: `server/src/api/openai-quota.ts`, `server/src/api/openai.ts` (`tracked`, `isOpenAiApiAvailable`), `server/src/intelligence/moment-gate.ts`.
 
 ## Frontend (dashboard)
 

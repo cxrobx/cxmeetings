@@ -21,6 +21,7 @@ import { TranscriptDedup } from './transcription/dedup.js';
 import { TranscriptStitcher } from './transcription/stitch.js';
 import { IntelligenceEngine } from './intelligence/index.js';
 import { setLlmBudgetExceededHandler } from './api/budget.js';
+import { setOpenAiQuotaHandler } from './api/openai-quota.js';
 import { AgendaTracker, type AgendaStatus } from './intelligence/agenda.js';
 import { FactCheckMonitor, type FactFlag } from './intelligence/factcheck.js';
 import { CoachMonitor, type CoachAskPartial, type CoachStartOptions, type CoachSuggestion } from './intelligence/coach.js';
@@ -304,7 +305,7 @@ type OutboundMessage =
       // silent monitor errors are visible in the dashboard instead of only
       // in server.log.
       type: 'intelligence.error';
-      source: 'triage' | 'suggest' | 'compression' | 'agenda' | 'factcheck' | 'coach' | 'budget';
+      source: 'triage' | 'suggest' | 'compression' | 'agenda' | 'factcheck' | 'coach' | 'budget' | 'openai';
       message: string;
       at: number; // epoch ms
       /** Pins the badge for the rest of the session: the AI has stopped, not
@@ -2339,6 +2340,18 @@ setLlmBudgetExceededHandler((limit) => {
   const message = `LLM budget exhausted (${limit}) — suggestions, agenda and coach are stopped for this session.`;
   debugLog(`[budget] ${message}`);
   broadcast({ type: 'intelligence.error', source: 'budget', message, at: Date.now(), degraded: true });
+});
+
+// OpenAI's own spend limit (api/openai-quota.ts). Said once per outage: the
+// AI keeps working on the subscription, so this is a plain badge entry, not
+// `degraded`.
+setOpenAiQuotaHandler((state) => {
+  const message = state === 'blocked'
+    ? 'OpenAI spend limit reached. Everything is running on the Claude subscription; OpenAI is checked again every 5 minutes.'
+    : 'OpenAI is answering again.';
+  debugLog(`[openai-quota] ${message}`);
+  eventLogger?.log('intelligence.error', { code: state === 'blocked' ? 'OPENAI_QUOTA_BLOCKED' : 'OPENAI_QUOTA_RESTORED', fallback: 'claude-cli' });
+  if (state === 'blocked') broadcast({ type: 'intelligence.error', source: 'openai', message, at: Date.now() });
 });
 
 // ─── Startup ───────────────────────────────────────────────────────────────

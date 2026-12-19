@@ -15,6 +15,7 @@ All notable changes to Meeting Copilot will be documented in this file.
 
 ### Fixed
 
+- When OpenAI refuses for its own spend limit, every AI lane moves to the Claude subscription at once and stays there, with OpenAI checked again every 5 minutes and at each meeting start. Before, each call tried OpenAI first and fell back alone: 230 refused calls in one 35-minute meeting on 2026-12-04. The dashboard's ⚠ badge says it once (gotcha #37).
 - Replayed meetings now update the commitment after filing or dismissing a task. Drafts from Follow-up keep their source when reopened. The date field explains the calendar format, and History uses readable task status labels.
 
 ### Changed

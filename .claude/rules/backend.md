@@ -90,6 +90,7 @@ cd server && npm start        # Run compiled dist/index.js
 | `COPILOT_CHAT_SERVICE_TIER` | No | `fast` | The chat's own OpenAI service tier (`fast` bills 2x, about $0.03 a Sol turn); `default` turns it off. Other roles follow `COPILOT_OPENAI_SERVICE_TIER` |
 | `COPILOT_RESEARCH_EFFORT` | No | `low` | Fast research reasoning effort; `medium` measured no better (`npm run eval:research`) |
 | `COPILOT_MAX_LLM_DOLLARS_PER_SESSION` | No | 10 | The only lifetime stop for a session's metered AI |
+| `COPILOT_OPENAI_QUOTA_RETRY_MS` | No | 300000 | How long OpenAI stays out after it refuses for its own spend limit, before one call probes it again (`api/openai-quota.ts`) |
 | `COPILOT_MAX_LLM_REQUESTS_PER_MINUTE` | No | 240 | Runaway-loop pause (one-minute window), never a lockout |
 | `COPILOT_MAX_LLM_TOKENS_PER_MINUTE` | No | 2000000 | Runaway-loop pause (one-minute window), never a lockout |
 | `COPILOT_OPEN_EVIDENCE` | No | on | `0` = don't open a staged prep's live evidence tabs in the default browser on Start |

@@ -7,6 +7,7 @@ import { LLM_CONFIG, MODEL_CONFIG, EFFORT_CONFIG } from '../model-config.js';
 import { parseFirstJsonObject } from './first-json.js';
 import { summarizeOldContext } from './compression.js';
 import { LlmBudgetExceededError, resetLlmBudget } from '../api/budget.js';
+import { isOpenAiQuotaError, resetOpenAiQuota } from '../api/openai-quota.js';
 import { parsePartialSuggestion, type PartialSuggestion } from './partial-json.js';
 import type { TranscriptSegment } from '../transcription/types.js';
 import type { ActionSuggestion } from '../workers/types.js';
@@ -175,6 +176,7 @@ export class IntelligenceEngine extends EventEmitter {
     this.totalSuggestionLatencyMs = 0;
     this.running = true;
     resetLlmBudget();
+    resetOpenAiQuota();
 
     // Start adaptive eval loop
     this.resetEvalTimer();
@@ -443,7 +445,11 @@ export class IntelligenceEngine extends EventEmitter {
         if (this.triageApiFailures >= 2) {
           this.triageApiDisabledUntil = Date.now() + 2 * 60_000;
         }
-        this.emit('intelligence.error', { code: 'TRIAGE_API_DEGRADED', fallback: 'claude-cli' });
+        // A spent OpenAI limit is announced once by the quota latch, which
+        // also keeps triage off the API; no per-call error for it.
+        if (!isOpenAiQuotaError(error)) {
+          this.emit('intelligence.error', { code: 'TRIAGE_API_DEGRADED', fallback: 'claude-cli' });
+        }
         text = await claudeChat(prompt, {
           systemPrompt: HAIKU_TRIAGE_SYSTEM,
           model: MODEL_CONFIG.haiku,

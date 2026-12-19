@@ -3,6 +3,7 @@ import { paidApiDisabled } from './killswitch.js';
 import { log } from '../logging.js';
 import { MODEL_CONFIG } from '../model-config.js';
 import { beginLlmRequest, recordLlmUsage } from './budget.js';
+import { noteOpenAiError, noteOpenAiSuccess, openAiQuotaBlocked } from './openai-quota.js';
 
 const TRIAGE_MODEL = MODEL_CONFIG.triage;
 const FAST_RESEARCH_MODEL = MODEL_CONFIG.fastResearch;
@@ -78,7 +79,22 @@ function getClient(): OpenAI {
 
 export function isOpenAiApiAvailable(): boolean {
   if (paidApiDisabled()) return false; // cost-safe test mode — force CLI
+  // OpenAI refused for its own spend limit: the subscription takes every lane
+  // until the next probe (openai-quota.ts).
+  if (openAiQuotaBlocked()) return false;
   return !!(process.env.OPENAI_API_KEY ?? '').trim();
+}
+
+/** Every OpenAI call goes through here so the quota latch sees its outcome. */
+async function tracked<T>(call: () => Promise<T>): Promise<T> {
+  try {
+    const result = await call();
+    noteOpenAiSuccess();
+    return result;
+  } catch (error) {
+    noteOpenAiError(error);
+    throw error;
+  }
 }
 
 /**
@@ -110,6 +126,15 @@ export async function openaiStructuredJson(
      */
     onTextDelta?: (delta: string) => void;
   } = {},
+): Promise<string> {
+  return tracked(() => structuredJsonCall(prompt, systemPrompt, schema, options));
+}
+
+async function structuredJsonCall(
+  prompt: string,
+  systemPrompt: string,
+  schema: { name: string; schema: Record<string, unknown> },
+  options: Parameters<typeof openaiStructuredJson>[3] & {},
 ): Promise<string> {
   const client = getClient();
   beginLlmRequest();
@@ -267,6 +292,10 @@ export async function openaiFastResearchStream(params: {
   /** This call's service tier ('fast' bills 2x); 'default' = none. Omitted = COPILOT_OPENAI_SERVICE_TIER. */
   serviceTier?: string;
 }): Promise<FastResearchResult> {
+  return tracked(() => fastResearchStreamCall(params));
+}
+
+async function fastResearchStreamCall(params: Parameters<typeof openaiFastResearchStream>[0]): Promise<FastResearchResult> {
   const client = getClient();
   beginLlmRequest();
   const tag = params.label ?? 'fast-research';
