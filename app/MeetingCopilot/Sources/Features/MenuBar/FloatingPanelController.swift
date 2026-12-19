@@ -45,11 +45,19 @@ final class FloatingPanelController {
             contentRect: NSRect(origin: .zero, size: defaultSize),
             // .fullSizeContentView puts the web dashboard under the titlebar so
             // the page paints edge to edge — without it a transparent titlebar
-            // still reserves a 19pt strip that draws the window's own (dark)
+            // still reserves a 32pt strip that draws the window's own (dark)
             // background above a cream page, which is the black band the app
             // used to wear. The page clears that strip itself: see the
-            // `.native` header rules in server/src/present.
-            styleMask: [.titled, .closable, .resizable, .utilityWindow, .fullSizeContentView],
+            // `.native` header rules in server/web/dashboard.css.
+            //
+            // No .utilityWindow: that style is for Inspector-sized tool panels,
+            // and it gives the window mini (10pt) traffic lights with minimize
+            // disabled, which reads as an unfinished app on a full workspace.
+            // The standard buttons are 14pt and end at x=69 (measured); the
+            // page's header clears them. It stays an NSPanel so the fronting
+            // behavior is unchanged, and the menubar toggle's
+            // makeKeyAndOrderFront brings a minimized panel back from the Dock.
+            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
             backing: .buffered,
             defer: false
         )

@@ -182,12 +182,12 @@
   }
 
   /* Borderless in the app: the panel's titlebar is transparent and the page
-     paints under it (FloatingPanelController). The traffic lights sit in that
-     top 19pt strip out to x=46, so the header grows to put its own controls
-     below the strip and starts after the lights. */
+     paints under it (FloatingPanelController). The standard traffic lights
+     sit at y 9-23 and x 9-69 (measured), so the header grows to put its own
+     controls below them and starts after the lights. */
   .native .header {
     height: 62px;
-    padding: 26px 20px 10px 58px;
+    padding: 26px 20px 10px 80px;
   }
   /* The web view swallows every click, the strip above included, so the page
      marks its own title bar: pressing empty space in a [data-drag-region] moves
@@ -2741,7 +2741,7 @@
     flex-shrink: 0;
   }
   /* Stage covers the whole panel, traffic lights included — same clearance. */
-  .native .stage-top { padding: 26px 26px 18px 58px; }
+  .native .stage-top { padding: 26px 26px 18px 80px; }
   .stage-rec {
     width: 9px; height: 9px;
     border-radius: 50%;

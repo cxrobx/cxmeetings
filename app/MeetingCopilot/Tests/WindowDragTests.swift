@@ -69,12 +69,13 @@ final class WindowDragTests: XCTestCase {
 
     @MainActor
     func testTheDashboardPanelZoomsAndUnzooms() throws {
-        // A utility panel shows no zoom button; `zoom(_:)` must still resize it,
-        // or the double-click would silently do nothing.
+        // The double-click calls `zoom(_:)` directly, so it must resize the
+        // panel with the same style mask FloatingPanelController uses, or the
+        // double-click would silently do nothing.
         let screen = try XCTUnwrap(NSScreen.main, "needs a display")
         let panel = NSPanel(
             contentRect: NSRect(x: screen.visibleFrame.minX + 40, y: screen.visibleFrame.minY + 40, width: 1040, height: 760),
-            styleMask: [.titled, .closable, .resizable, .utilityWindow, .fullSizeContentView],
+            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
             backing: .buffered,
             defer: false
         )

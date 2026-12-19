@@ -11,7 +11,7 @@ struct WebDashboardView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             // The panel is borderless (.fullSizeContentView), but a hosting
             // view still insets its content by the titlebar's safe area —
-            // which leaves exactly the 19pt band of dark window background
+            // which leaves exactly the 32pt band of dark window background
             // the borderless panel exists to get rid of. The page paints that
             // strip itself and keeps its own controls clear of it.
             .ignoresSafeArea()
