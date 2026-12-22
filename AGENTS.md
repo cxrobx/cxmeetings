@@ -82,7 +82,7 @@ Full list in `.claude/rules/architecture.md`.
 | File | Purpose | Loaded |
 |------|---------|--------|
 | `.claude/rules/architecture.md` | System patterns, invariants | Always |
-| `.claude/rules/gotchas.md` | Known issues (3 items) | Always |
+| `.claude/rules/gotchas.md` | Index of known issues; full entries in `gotchas-app.md`, `gotchas-server.md`, `gotchas-ship.md` beside it | Always |
 | `.claude/rules/swift-app.md` | SwiftUI app patterns | Path: `app/**` |
 | `.claude/rules/backend.md` | Node.js server patterns | Path: `server/**` |
 | `docs/README.md` | Documentation index | On demand |

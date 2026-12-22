@@ -74,7 +74,7 @@ docs/                             # Read on demand
 | File | Update When |
 |------|-------------|
 | `.claude/rules/architecture.md` | Core architectural changes |
-| `.claude/rules/gotchas.md` | New gotcha discovered |
+| `.claude/rules/gotchas-{app,server,ship}.md` + a row in `gotchas.md` | New gotcha discovered |
 
 **Path-scoped:**
 | File | Scope | Update When |

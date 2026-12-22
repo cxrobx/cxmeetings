@@ -21,7 +21,7 @@ You are a documentation specialist. Analyze the current session's changes and up
 | 1 | `CHANGELOG.md` | Every session (dated entry) |
 | 2 | `CLAUDE.md` Recent Learnings | Every session (append one-liner) |
 | 3 | `.claude/rules/architecture.md` | Core patterns changed |
-| 4 | `.claude/rules/gotchas.md` | New gotcha discovered |
+| 4 | `.claude/rules/gotchas-{app,server,ship}.md` + a row in `gotchas.md` | New gotcha discovered |
 | 5 | `.claude/rules/swift-app.md` | Swift app patterns changed |
 | 6 | `.claude/rules/backend.md` | Server patterns changed |
 | 7 | `docs/` reference files | API/setup/deployment changed |

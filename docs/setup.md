@@ -62,8 +62,8 @@ cd server && npm start         # Run compiled
 ### Swift App
 
 ```bash
-cd app/MeetingCopilot && swift test     # Unit tests
-cd app/MeetingCopilot && swift build    # Debug build
+cd app/MeetingCopilot && swift test --build-system native     # Unit tests
+cd app/MeetingCopilot && swift build --build-system native    # Debug build
 cd app/MeetingCopilot && swift run      # Run debug
 ./scripts/build-app.sh                   # Signed release .app → dist/ (no install)
 ./scripts/verify-app.sh                  # Verify the packaged app

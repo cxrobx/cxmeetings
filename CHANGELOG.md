@@ -4,8 +4,15 @@ All notable changes to Meeting Copilot will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- Agenda items stay ticked. The tracker re-reads the meeting every 30 seconds, and a later pass could un-check what was already covered: on 2026-12-04 a meeting went from 5 of 8 to 1 of 8, and its closing list called things "not discussed" that were. Now a tick needs two agreeing passes, holds while its quote is in the transcript, and goes back only when someone re-opens the item. "Might be missing" says **Only touched on** or **Not discussed yet** from the item's own state (gotcha #38).
+- A silent meeting track is tested before you are warned. The app plays its inaudible tone: heard means the call is just quiet; not heard means it restarts meeting audio, and warns only if that fails, then keeps retrying. The tone never reaches the transcript (gotcha #39).
+- Tests no longer write their made-up failures into the app's own `server.log`.
+
 ### Added
 
+- `npm run eval:agenda` scores what the dashboard would show, not just the raw answers, and `--candidate-from` re-scores a saved run for free.
 - Create, update and reopen an unsent CXMail draft directly from the meeting. Choose an account, review the recipients and subject, or keep edits local. Updating checks the saved revision to protect changes in CXMail.
 - Follow-up groups commitments, decisions and questions, with a filter for missing owners and dates. History has a source timeline and filters. Live suggestions reserve the strongest emphasis for urgent requests, and the Later shelf shows when it expires.
 

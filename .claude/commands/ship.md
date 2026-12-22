@@ -54,7 +54,7 @@ What `ship.sh` does, in order:
    - `A meeting is active`: tell Chris. Do not quit the app for him.
    - `health endpoint is unreachable`: the app is running but its server is
      down, so the script cannot prove no meeting is live. Ask Chris before
-     quitting it (Recovery Playbook A in `.claude/rules/gotchas.md`).
+     quitting it (`docs/recovery-playbook.md` A).
    - Test or `verify-app.sh` failures: report the output. Nothing was installed.
    - `browser smoke test failed`: report which spec and its error. Nothing was
      installed. Screenshots, traces and the test server's log are in

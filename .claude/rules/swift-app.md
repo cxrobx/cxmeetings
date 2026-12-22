@@ -61,7 +61,7 @@ app/MeetingCopilot/
 ## Build
 
 ```bash
-cd app/MeetingCopilot && swift build    # Debug build
+cd app/MeetingCopilot && swift build --build-system native    # Debug build
 cd app/MeetingCopilot && swift run      # Run debug
 ./scripts/build-app.sh                   # Signed .app → dist/ (does not install; ship.sh installs)
 ```
