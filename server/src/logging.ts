@@ -2,7 +2,8 @@ import { appendFile, mkdirSync, renameSync, statSync, unlinkSync } from 'node:fs
 import { dirname, join } from 'node:path';
 import { homedir } from 'node:os';
 
-const LOG_FILE = join(homedir(), '.meeting-copilot', 'server.log');
+/** Tests set COPILOT_LOG_FILE (vitest.config.ts): their made-up failures must not read as real ones in server.log. */
+export const LOG_FILE = process.env.COPILOT_LOG_FILE || join(homedir(), '.meeting-copilot', 'server.log');
 const MAX_LOG_BYTES = 5 * 1024 * 1024;
 const MAX_BACKUPS = 3;
 let queue: string[] = [];
