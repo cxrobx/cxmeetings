@@ -188,7 +188,7 @@ export async function anthropicSuggestStream(params: {
       model: SONNET_MODEL,
       // Thinking counts toward max_tokens, so leave room beyond the reply.
       max_tokens: params.maxTokens ?? 8192,
-      // Sonnet 5.5 rejects `thinking: { type: 'disabled' }` with a 400, so
+      // Sonnet 5.5 and later reject `thinking: { type: 'disabled' }` with a 400, so
       // this keeps adaptive thinking at the suggestion effort, the same level
       // the subscription CLI path runs at.
       output_config: { effort: EFFORT_CONFIG.suggestion },

@@ -1954,7 +1954,7 @@
     qaCloseMenu();
     quickActionsSlot.innerHTML = '<div class="quick-actions qa-compact">' +
       '<input class="quick-actions-input" id="quickPrompt" placeholder="Topic or prompt (optional)..." aria-label="Topic or prompt for Quick Actions">' +
-      '<button class="btn btn-ghost" onclick="triggerAction(\'fast-research\')" title="Answers in seconds with web search (gpt-6-luna), then Deep research (Opus 5.5) adds what it finds about a minute later">Research</button>' +
+      '<button class="btn btn-ghost" onclick="triggerAction(\'fast-research\')" title="Answers in seconds with web search (gpt-6-luna), then Deep research (Opus) adds what it finds about a minute later">Research</button>' +
       '<button class="btn btn-ghost" id="qaMoreBtn" type="button" data-qa-more aria-haspopup="menu" aria-expanded="false" title="Summary, Analysis, Mockup (type a screen in the box first), Code">More &#9662;</button>' +
     '</div>';
   }

@@ -83,9 +83,9 @@ cd server && npm start        # Run compiled dist/index.js
 | `COPILOT_COMPRESSION_MODEL` | No | `gpt-6-luna` | Context compression (5-min summaries fed into triage); subscription Haiku when the API is off |
 | `COPILOT_DISABLE_PAID_API` | No | - | `1` = hard zero-API-spend (CLIs/subscription only) |
 | `COPILOT_PULSE` | No | on | `0` turns off the meeting pulse (5-min big-picture read + close-out) |
-| `COPILOT_PULSE_MODEL` | No | `claude-opus-5-5` | Model for the pulse, on the subscription CLI |
+| `COPILOT_PULSE_MODEL` | No | `claude-opus-5-6` | Model for the pulse, on the subscription CLI |
 | `COPILOT_RESEARCH_DEEP_FOLLOWUP` | No | on | `0` turns off the deep follow-up on research requests (fast answer first, Deep appends what it adds) |
-| `COPILOT_DEEP_RESEARCH_MODEL` | No | `claude-opus-5-5` | Deep research model, on the subscription CLI |
+| `COPILOT_DEEP_RESEARCH_MODEL` | No | `claude-opus-5-6` | Deep research model, on the subscription CLI |
 | `COPILOT_CHAT_MODEL` | No | `gpt-6.2-sol` | Meeting chat model (metered, web search); the subscription CLI (`COPILOT_WORKER_MODEL`) answers when the API is off or fails before its first word |
 | `COPILOT_CHAT_SERVICE_TIER` | No | `fast` | The chat's own OpenAI service tier (`fast` bills 2x, about $0.03 a Sol turn); `default` turns it off. Other roles follow `COPILOT_OPENAI_SERVICE_TIER` |
 | `COPILOT_RESEARCH_EFFORT` | No | `low` | Fast research reasoning effort; `medium` measured no better (`npm run eval:research`) |

@@ -37,22 +37,21 @@ export const MODEL_CONFIG = {
   // p50 3.2/3.2/2.9 s vs 3.1/3.2/2.8 s, as in September.
   chatServiceTier: process.env.COPILOT_CHAT_SERVICE_TIER || 'fast',
   haiku: process.env.COPILOT_HAIKU_MODEL || 'claude-haiku-5-5',
-  suggestion: process.env.COPILOT_SUGGEST_MODEL || process.env.COPILOT_SUGGESTION_MODEL || 'claude-sonnet-5-5',
-  worker: process.env.COPILOT_WORKER_MODEL || 'claude-sonnet-5-5',
+  suggestion: process.env.COPILOT_SUGGEST_MODEL || process.env.COPILOT_SUGGESTION_MODEL || 'claude-sonnet-5-6',
+  worker: process.env.COPILOT_WORKER_MODEL || 'claude-sonnet-5-6',
   // Deep research (workers/research.ts): an agent loop with WebSearch/WebFetch
   // on the subscription CLI, so depth matters more than latency or cost.
-  // Chris's call 2026-09-22: Opus 5.5, not Sonnet. `npm run eval:research --
+  // Chris's call 2026-09-22: Opus, not Sonnet. `npm run eval:research --
   // --provider deep` scores it.
-  deepResearch: process.env.COPILOT_DEEP_RESEARCH_MODEL || 'claude-opus-5-5',
+  deepResearch: process.env.COPILOT_DEEP_RESEARCH_MODEL || 'claude-opus-5-6',
   // Pre-meeting prep agent (prep/agent.ts) — web research on the subscription CLI.
-  prep: process.env.COPILOT_PREP_MODEL || 'claude-sonnet-5-5',
-  // Opus 5.5 since 2026-09-28: cheaper than Opus 5 ($4/$20 vs $5/$25) and
-  // stronger at the same effort. Runs on the subscription CLI.
-  review: process.env.COPILOT_REVIEW_MODEL || 'claude-opus-5-5',
+  prep: process.env.COPILOT_PREP_MODEL || 'claude-sonnet-5-6',
+  // Runs on the subscription CLI.
+  review: process.env.COPILOT_REVIEW_MODEL || 'claude-opus-5-6',
   // Meeting pulse (intelligence/pulse.ts): a big-picture read every 5 minutes on
   // the subscription CLI, so depth matters more than latency or cost. Chris's
-  // call 2026-09-22: Opus 5.5, not Sonnet.
-  pulse: process.env.COPILOT_PULSE_MODEL || 'claude-opus-5-5',
+  // call 2026-09-22: Opus, not Sonnet.
+  pulse: process.env.COPILOT_PULSE_MODEL || 'claude-opus-5-6',
 } as const;
 
 export type CliEffort = 'low' | 'medium' | 'high' | 'xhigh' | 'max';

@@ -12,7 +12,7 @@ import { inCliLane } from './cli-lane.js';
  * The coach reacts to single moments within seconds; the rolling summary says
  * what happened; the self-review arrives after the call. Nothing said how the
  * meeting is GOING, what should be escalated now, or what must be closed out
- * before everyone hangs up. This does, on the subscription CLI (Opus 5.5), so
+ * before everyone hangs up. This does, on the subscription CLI (Opus), so
  * its 20–40s latency is fine and it costs no metered spend.
  *
  * One card, updated in place. Near the end — five minutes before the calendar

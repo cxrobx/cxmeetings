@@ -17,11 +17,11 @@ describe('central model and provider configuration', () => {
     expect(MODEL_CONFIG.suggestion).toBe(
       process.env.COPILOT_SUGGEST_MODEL
         || process.env.COPILOT_SUGGESTION_MODEL
-        || 'claude-sonnet-5-5',
+        || 'claude-sonnet-5-6',
     );
-    expect(MODEL_CONFIG.review).toBe(process.env.COPILOT_REVIEW_MODEL || 'claude-opus-5-5');
-    // The meeting pulse runs on Opus 5.5 over the subscription CLI (2026-09-22).
-    expect(MODEL_CONFIG.pulse).toBe(process.env.COPILOT_PULSE_MODEL || 'claude-opus-5-5');
+    expect(MODEL_CONFIG.review).toBe(process.env.COPILOT_REVIEW_MODEL || 'claude-opus-5-6');
+    // The meeting pulse runs on Opus over the subscription CLI (2026-09-22).
+    expect(MODEL_CONFIG.pulse).toBe(process.env.COPILOT_PULSE_MODEL || 'claude-opus-5-6');
   });
 
   it('reports capabilities instead of silently accepting unsupported context', () => {
@@ -56,9 +56,9 @@ describe('central model and provider configuration', () => {
       pulse: 'medium',
       review: 'xhigh',
     });
-    expect(cliEffortArgs('claude-opus-5-5', EFFORT_CONFIG.review)).toEqual(['--effort', 'xhigh']);
-    expect(cliEffortArgs('claude-opus-5-5')).toEqual(['--effort', 'medium']);
-    expect(cliEffortArgs('claude-sonnet-5-5')).toEqual(['--effort', 'medium']);
+    expect(cliEffortArgs('claude-opus-5-6', EFFORT_CONFIG.review)).toEqual(['--effort', 'xhigh']);
+    expect(cliEffortArgs('claude-opus-5-6')).toEqual(['--effort', 'medium']);
+    expect(cliEffortArgs('claude-sonnet-5-6')).toEqual(['--effort', 'medium']);
     // Haiku 4.5 has no effort control; with no model the CLI's own default is unknown.
     expect(cliEffortArgs('claude-haiku-4-5-20251001')).toEqual([]);
     expect(cliEffortArgs('claude-haiku-5-5')).toEqual(['--effort', 'medium']);

@@ -87,7 +87,7 @@ Audio → Transcription → Buffer (15s cadence)
 
 | Worker | Status | Purpose |
 |--------|--------|---------|
-| Research (Deep) | Implemented | Opus 5.5 agent loop with WebSearch/WebFetch on the subscription CLI, ~30-65 s. Runs as the follow-up on every Research request; alone only with `COPILOT_SUGGESTED_RESEARCH=deep` |
+| Research (Deep) | Implemented | Opus agent loop with WebSearch/WebFetch on the subscription CLI, ~30-65 s. Runs as the follow-up on every Research request; alone only with `COPILOT_SUGGESTED_RESEARCH=deep` |
 | Fast Research | Implemented | Streaming quick research (OpenAI-preferred, Haiku CLI fallback). Every request (suggested card, Research button) also gets a deep follow-up: `workers/deep-follow-up.ts` runs Deep alongside, then appends "Deep research adds" to the finished card (outside the worker slots, max 2 at once) |
 | Summary | Implemented | Running meeting summary |
 | Analysis | Implemented | Data/argument analysis |

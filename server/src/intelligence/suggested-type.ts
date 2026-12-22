@@ -5,7 +5,7 @@
  * Sonnet research worker. Measured 2026-09-21 on `npm run eval:research`:
  * equal accuracy (19/19 each) at a 3.9s median vs 8.3s, worst case 8s vs 38s,
  * for ~1-2 cents a searched answer. A card that lands after the topic has
- * moved on is worth nothing, so speed wins here. Deep research (Opus 5.5)
+ * moved on is worth nothing, so speed wins here. Deep research (Opus)
  * still runs alongside and appends what it adds (workers/deep-follow-up.ts),
  * as it does for the dashboard's Research button and the menu bar's Ask.
  *
