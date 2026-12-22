@@ -3,6 +3,7 @@ import { claudeChat } from '../claude-cli.js';
 import { MODEL_CONFIG, EFFORT_CONFIG, type CliEffort } from '../model-config.js';
 import { runLiveJson } from './live-json.js';
 import { parseFirstJsonObject } from './first-json.js';
+import { isGrounded, quoteWords, unlabelled } from './grounding.js';
 
 // Agenda updates have two lanes: lexical candidate turns take the short delta
 // path immediately; this slower timer reconciles state and catches semantic
@@ -17,7 +18,9 @@ const MAX_DELTA_CHARS = 5_000;
 // Exported so `npm run eval:agenda` replays the exact production call rather
 // than a copy that drifts (the coach benchmark scored against a stale deadline
 // for exactly that reason).
-export const MAX_RECONCILE_CHARS = 30_000;
+// About an hour of talk, the same reach as the meeting chat. At 30,000 the
+// opening of a 40-minute meeting had already dropped out of view.
+export const MAX_RECONCILE_CHARS = 60_000;
 export const RECONCILE_PROVIDER_TIMEOUT_MS = 4_000;
 export const RECONCILE_TOTAL_TIMEOUT_MS = 7_000;
 export const RECONCILE_MAX_OUTPUT_TOKENS = 900;
@@ -51,7 +54,10 @@ export interface AgendaEvalResponse {
     state: AgendaItemState;
     evidence?: string;
   }>;
-  missing_warnings?: string[];
+  /** Un-addressed items, once the meeting is wrapping up. */
+  missing_ids?: string[];
+  /** Covered items someone explicitly re-opened. */
+  reopened_ids?: string[];
 }
 
 /**
@@ -103,7 +109,7 @@ export const AGENDA_SCHEMA = {
   schema: {
     type: 'object',
     additionalProperties: false,
-    required: ['items', 'missing_warnings'],
+    required: ['items', 'missing_ids', 'reopened_ids'],
     properties: {
       items: {
         type: 'array',
@@ -118,7 +124,11 @@ export const AGENDA_SCHEMA = {
           },
         },
       },
-      missing_warnings: {
+      missing_ids: {
+        type: 'array',
+        items: { type: 'string' },
+      },
+      reopened_ids: {
         type: 'array',
         items: { type: 'string' },
       },
@@ -133,7 +143,7 @@ For every supplied agenda id, return pending, partial, or covered:
 - partial: the topic surfaced, a relevant question was asked, or discussion began.
 - covered: the new turns contain an answer, decision, substantive exchange, or explicit deferral that closes this pass through the topic.
 
-Preserve meaning across ordinary synonyms and imperfect ASR. Evidence must be a direct quote under 120 characters. A delta cannot erase earlier evidence: do not regress an existing partial/covered item merely because this small batch omits its history. Leave missing_warnings empty; the periodic reconciliation lane owns wrap-up warnings.
+Preserve meaning across ordinary synonyms and imperfect ASR. Evidence must be a direct quote under 120 characters. A delta cannot erase earlier evidence: do not regress an existing partial/covered item merely because this small batch omits its history. Leave missing_ids and reopened_ids empty; the periodic reconciliation lane owns both.
 
 Return only the JSON contract.`;
 
@@ -182,9 +192,99 @@ function isAgendaCandidate(items: AgendaItem[], text: string): boolean {
     });
 }
 
+const STATE_RANK: Record<AgendaItemState, number> = { pending: 0, partial: 1, covered: 2 };
+
+const PASSES_TO_COVER = 2;
+
+/** Per item: covered answers in a row, and the transcript length when it was covered. */
+export type AgendaMemory = Map<string, { coveredPasses: number; closedAt: number }>;
+
+/**
+ * Apply one reconcile answer to the items, in place.
+ *
+ * Reconcile re-reads the transcript from scratch every pass, and its answers
+ * wobble: across eight real meetings it un-checked covered items 42 times, and
+ * one meeting that had reached 5 of 8 ended at 1 of 8. What was discussed
+ * stays discussed, so progress backed by a real quote holds, whatever a later
+ * pass says. Two things still move an item back:
+ *   - its quote is not in the transcript, so there was nothing behind it;
+ *   - it was covered and someone re-opened it, with a quote said since then.
+ *
+ * Because a tick is permanent, it needs two agreeing passes in a row. In the
+ * same meetings the wrong ticks were nearly all single stray passes (one item
+ * was called covered in 2 passes of 69, on an unrelated line); until the
+ * second one the item shows as partial. `final` is the pass at the
+ * end of the meeting: no second one is coming, so it counts on its own.
+ *
+ * `transcript` is the whole meeting, not the window the model saw. Returns
+ * how many downgrades were refused.
+ */
+export function mergeReconcile(
+  items: AgendaItem[],
+  answer: AgendaEvalResponse,
+  transcript: string,
+  memory: AgendaMemory,
+  final = false,
+): { changed: boolean; held: number } {
+  const byId = new Map(answer.items.map((r) => [r.id, r]));
+  const reopened = new Set(answer.reopened_ids ?? []);
+  let words: string[] | null = null;
+  const allWords = () => (words ??= quoteWords(unlabelled(transcript)));
+  let changed = false;
+  let held = 0;
+
+  for (const item of items) {
+    const update = byId.get(item.id);
+    if (!update) continue;
+
+    const known = memory.get(item.id) ?? { coveredPasses: 0, closedAt: 0 };
+    memory.set(item.id, known);
+    known.coveredPasses = update.state === 'covered' ? known.coveredPasses + 1 : 0;
+    const confirmed = item.state === 'covered' || final || known.coveredPasses >= PASSES_TO_COVER;
+    const nextState = update.state === 'covered' && !confirmed ? 'partial' : update.state;
+
+    if (STATE_RANK[nextState] < STATE_RANK[item.state]) {
+      const isReopened =
+        item.state === 'covered' &&
+        nextState === 'partial' &&
+        reopened.has(item.id) &&
+        isGrounded(
+          update.evidence ?? '',
+          quoteWords(unlabelled(transcript.slice(known.closedAt))),
+        );
+      if (!isReopened && isGrounded(item.evidence ?? '', allWords())) {
+        held++;
+        continue;
+      }
+    }
+
+    const evidence = nextState === 'pending' ? undefined : update.evidence || item.evidence;
+    if (nextState === item.state && evidence === item.evidence) continue;
+    if (nextState === 'covered' && item.state !== 'covered') known.closedAt = transcript.length;
+    item.state = nextState;
+    item.evidence = evidence;
+    item.updatedAt = Date.now();
+    changed = true;
+  }
+  return { changed, held };
+}
+
+/**
+ * The "Might be missing" lines. The model only names the items; the wording
+ * comes from the item's own state, so an item with a quote behind it can never
+ * be reported as not discussed.
+ */
+export function missingWarnings(items: AgendaItem[], missingIds: string[]): string[] {
+  const ids = new Set(missingIds);
+  return items
+    .filter((item) => ids.has(item.id) && item.state !== 'covered')
+    .map((item) => `${item.state === 'partial' ? 'Only touched on' : 'Not discussed yet'}: ${item.text}`);
+}
+
 export class AgendaTracker extends EventEmitter {
   private items: AgendaItem[] = [];
   private missing: string[] = [];
+  private readonly memory: AgendaMemory = new Map();
   private timer: ReturnType<typeof setInterval> | null = null;
   private deltaTimer: ReturnType<typeof setTimeout> | null = null;
   private running = false;
@@ -260,6 +360,7 @@ export class AgendaTracker extends EventEmitter {
     // value `this.generation` now holds.
     this.items = parseAgenda(options.agenda);
     this.missing = [];
+    this.memory.clear();
     this.transcriptProvider = options.transcriptProvider;
     this.wordCountProvider = options.wordCountProvider;
     this.sessionTitle = options.sessionTitle ?? '';
@@ -297,6 +398,7 @@ export class AgendaTracker extends EventEmitter {
     this.running = false;
     this.items = [];
     this.missing = [];
+    this.memory.clear();
     this.transcriptProvider = () => '';
     this.wordCountProvider = () => 0;
     this.sessionTitle = '';
@@ -439,6 +541,7 @@ export class AgendaTracker extends EventEmitter {
       controller.signal,
       mode,
       consumedDeltaLines,
+      force,
     );
     this.currentEval = task;
     try {
@@ -457,12 +560,39 @@ export class AgendaTracker extends EventEmitter {
     }
   }
 
+  /**
+   * A delta sees only a small batch of new turns. It cannot erase earlier
+   * evidence, and it cannot tick an item: "covered" here shows as partial and
+   * counts as the first of the two passes the reconciliation lane needs.
+   */
+  private mergeDelta(answer: AgendaEvalResponse): boolean {
+    const byId = new Map(answer.items.map((r) => [r.id, r]));
+    let changed = false;
+    for (const item of this.items) {
+      const update = byId.get(item.id);
+      if (!update || STATE_RANK[update.state] < STATE_RANK[item.state]) continue;
+      let nextState = update.state;
+      if (nextState === 'covered' && item.state !== 'covered') {
+        nextState = 'partial';
+        const known = this.memory.get(item.id) ?? { coveredPasses: 0, closedAt: 0 };
+        this.memory.set(item.id, { ...known, coveredPasses: Math.max(1, known.coveredPasses) });
+      }
+      if (nextState === item.state && (!update.evidence || update.evidence === item.evidence)) continue;
+      item.state = nextState;
+      if (update.evidence) item.evidence = update.evidence;
+      item.updatedAt = Date.now();
+      changed = true;
+    }
+    return changed;
+  }
+
   private async doEvaluation(
     gen: number,
     transcript: string,
     signal: AbortSignal,
     mode: 'delta' | 'reconcile',
     consumedDeltaLines: number,
+    final: boolean,
   ): Promise<void> {
     const startedAt = Date.now();
     this.emit('eval', { started: true, words: this.wordCountProvider(), mode });
@@ -487,50 +617,14 @@ export class AgendaTracker extends EventEmitter {
       }
 
       let changed = false;
-      const byId = new Map(parsed.items.map((r) => [r.id, r]));
-      for (const item of this.items) {
-        const update = byId.get(item.id);
-        if (!update) continue;
-        let nextState = update.state;
-
-        if (mode === 'delta') {
-          const rank: Record<AgendaItemState, number> = {
-            pending: 0,
-            partial: 1,
-            covered: 2,
-          };
-          // A delta sees only a small batch of new turns. It cannot erase
-          // earlier evidence, and one keyword-level hit cannot jump an item
-          // straight from pending to covered. The full reconciliation lane
-          // confirms coverage against the complete transcript.
-          if (rank[nextState] < rank[item.state]) continue;
-          if (item.state === 'pending' && nextState === 'covered') {
-            nextState = 'partial';
-          }
-        }
-
-        // Clear stale evidence when an item transitions back to pending.
-        if (nextState === 'pending' && item.state !== 'pending') {
-          item.state = 'pending';
-          item.evidence = undefined;
-          item.updatedAt = Date.now();
-          changed = true;
-          continue;
-        }
-
-        if (
-          nextState !== item.state ||
-          (update.evidence && update.evidence !== item.evidence)
-        ) {
-          item.state = nextState;
-          if (update.evidence) item.evidence = update.evidence;
-          item.updatedAt = Date.now();
-          changed = true;
-        }
-      }
-
-      if (mode === 'reconcile') {
-        const nextMissing = parsed.missing_warnings ?? [];
+      let held = 0;
+      if (mode === 'delta') {
+        changed = this.mergeDelta(parsed);
+      } else {
+        ({ changed, held } = mergeReconcile(
+          this.items, parsed, this.transcriptProvider(), this.memory, final,
+        ));
+        const nextMissing = missingWarnings(this.items, parsed.missing_ids ?? []);
         if (JSON.stringify(nextMissing) !== JSON.stringify(this.missing)) {
           this.missing = nextMissing;
           changed = true;
@@ -558,6 +652,7 @@ export class AgendaTracker extends EventEmitter {
         covered,
         partial,
         total: this.items.length,
+        ...(held > 0 ? { held } : {}),
         latencyMs,
         mode,
       });
@@ -617,7 +712,7 @@ Bias the whole model toward "covered" and "partial" — a false "pending" makes 
 Transitions:
   - pending → partial: the item just surfaced.
   - partial → covered: the answer came, OR the conversation moved on.
-  - covered → partial: rare — only if the item clearly re-opens with new unresolved information. Do not downgrade on normal recall or passing reference.
+  - covered → partial: rare — only if the item clearly re-opens with new unresolved information. Then also list its id in reopened_ids and quote the line that re-opened it. Do not downgrade on normal recall or passing reference.
   - Upstream-forced pending (e.g. agenda list edited): authoritative for the next eval.
 
 ============================================================
@@ -658,8 +753,8 @@ If the agenda says "timeline, budget, and team" and only timeline was discussed,
 Rule 11 — Conversation-moved-on is a strong covered signal.
 If the transcript shows later segments are clearly engaging with a DIFFERENT agenda item (different topic, different question form, different vocabulary), any earlier item that was asked or discussed is now covered, not partial. The user is past it. Don't hold items hostage to "we never got a textbook answer".
 
-Rule 10 — Wrap-up language triggers missing_warnings, not state changes.
-Phrases like "okay let's wrap up", "we're at time", "any last questions before we end", "I'll send you a recap" mean the meeting is closing. If any agenda items remain "pending" or shallow "partial" at that point, include a human-readable missing_warnings entry for each such item. This is the ONLY signal that produces warnings.
+Rule 10 — Wrap-up language triggers missing_ids, not state changes.
+Phrases like "okay let's wrap up", "we're at time", "any last questions before we end", "I'll send you a recap" mean the meeting is closing. If any agenda items remain "pending" or shallow "partial" at that point, list each such item's id in missing_ids. This is the ONLY signal that fills it.
 
 ============================================================
 EVIDENCE EXTRACTION
@@ -755,8 +850,7 @@ Expected:
     a1: covered
     a2: partial
     a3: pending
-  missing_warnings:
-    ["Risks and concerns were not discussed — flag this before closing the call."]
+  missing_ids: ["a3"]
 
 Example K — regression from covered back to partial.
 Agenda: "Pricing structure"
@@ -765,6 +859,7 @@ Transcript excerpt later: "SPEAKER_A: Actually, about pricing — we're re-openi
 Expected:
   state: "partial"
   evidence: "Actually, about pricing — we're re-opening that. The CFO wants an hourly option too"
+  and the item's id in reopened_ids
 Reason: the item was resolved but has been re-opened and is now awaiting a new answer.
 
 Example L — agenda item phrased as an open question, addressed indirectly.
@@ -861,7 +956,7 @@ WHAT NOT TO DO
   - Do NOT emit evidence longer than 120 characters.
   - Do NOT fabricate transcript content. If a quote isn't in the transcript, do not invent one.
   - Do NOT include trailing prose, markdown, or reasoning after the JSON.
-  - Do NOT emit missing_warnings unless wrap-up language is present — the downstream UI treats these as strong signals and they should be rare.
+  - Do NOT fill missing_ids unless wrap-up language is present — the downstream UI treats these as strong signals and they should be rare.
   - Do NOT include speaker labels inside evidence quotes.
   - Do NOT translate evidence — keep it in the transcript's original language.
   - Do NOT escape characters that do not need escaping in JSON (avoid over-escaped backslashes).
@@ -929,16 +1024,16 @@ Respond with a single JSON object. No prose before or after. No code fences. The
       "evidence": "<short direct transcript quote under 120 chars, or empty string if pending>"
     }
   ],
-  "missing_warnings": [
-    "<human-readable sentence for an un-addressed agenda item, ONLY if wrap-up signals are present>"
-  ]
+  "missing_ids": ["<id of an un-addressed agenda item, ONLY if wrap-up signals are present>"],
+  "reopened_ids": ["<id of an item that was resolved and then explicitly re-opened>"]
 }
 
 Notes on the contract:
   - Emit one item entry per agenda id provided. Do not invent new ids.
   - State values are lowercased exactly as shown. No variants.
   - Evidence is under 120 characters. If the natural quote is longer, trim to the most informative phrase. Never exceed the limit.
-  - missing_warnings is an array. If there are no wrap-up signals in the transcript, return an empty array — do not speculate.
+  - missing_ids is an array. If there are no wrap-up signals in the transcript, return an empty array — do not speculate.
+  - reopened_ids is an array, almost always empty.
   - Do not include reasoning, chain-of-thought, or prose explanations. The downstream parser will drop anything outside the JSON object, but emitting extra text wastes latency.
 
 Stay silent on anything else. Your entire response is the JSON object above.`;
@@ -967,7 +1062,8 @@ Respond with JSON:
   "items": [
     { "id": "a1", "state": "covered" | "partial" | "pending", "evidence": "short direct quote from transcript, or empty if pending" }
   ],
-  "missing_warnings": ["human-readable sentence for any agenda item that still looks un-addressed as the meeting wraps up (only if wrap-up signals are present)"]
+  "missing_ids": ["id of any agenda item that still looks un-addressed as the meeting wraps up (only if wrap-up signals are present)"],
+  "reopened_ids": ["id of any item that was resolved and then explicitly re-opened"]
 }`;
   return { staticPrefix, dynamicTail };
 }
@@ -1001,7 +1097,7 @@ New transcript turns only:
 ${transcriptDelta}
 </transcript_delta>
 
-Return one entry for every agenda id. Preserve current state when these new turns add no evidence. missing_warnings must be an empty array.`;
+Return one entry for every agenda id. Preserve current state when these new turns add no evidence. missing_ids and reopened_ids must be empty arrays.`;
 }
 
 export function parseAgendaResponse(raw: string): AgendaEvalResponse | null {
@@ -1018,10 +1114,9 @@ export function parseAgendaResponse(raw: string): AgendaEvalResponse | null {
         state: normalizeState(i.state),
         evidence: typeof i.evidence === 'string' ? i.evidence.trim() : undefined,
       }));
-    const missing = Array.isArray(parsed.missing_warnings)
-      ? parsed.missing_warnings.filter((s: any) => typeof s === 'string' && s.trim().length > 0)
-      : [];
-    return { items, missing_warnings: missing };
+    const ids = (value: unknown): string[] =>
+      Array.isArray(value) ? value.filter((s): s is string => typeof s === 'string') : [];
+    return { items, missing_ids: ids(parsed.missing_ids), reopened_ids: ids(parsed.reopened_ids) };
   } catch {
     return null;
   }

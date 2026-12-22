@@ -405,6 +405,7 @@ agendaTracker.on('status', (status: AgendaStatus) => {
   eventLogger?.log('agenda.status', {
     covered: status.items.filter((i) => i.state === 'covered').length,
     total: status.items.length,
+    states: Object.fromEntries(status.items.map((i) => [i.id, i.state])),
     missing: status.missing,
   });
   broadcast({ type: 'agenda.status', status });

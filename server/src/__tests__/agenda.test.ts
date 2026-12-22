@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import {
   AgendaTracker,
+  MAX_RECONCILE_CHARS,
   parseAgenda,
   extractAgendaItemsFromNotes,
   normalizeExtractedItems,
@@ -25,9 +26,10 @@ function defer<T>(): Deferred<T> {
 
 function agendaResponse(
   items: Array<{ id: string; state: 'covered' | 'partial' | 'pending'; evidence?: string }>,
-  missing: string[] = [],
+  missingIds: string[] = [],
+  reopenedIds: string[] = [],
 ): string {
-  return JSON.stringify({ items, missing_warnings: missing });
+  return JSON.stringify({ items, missing_ids: missingIds, reopened_ids: reopenedIds });
 }
 
 describe('parseAgenda', () => {
@@ -228,37 +230,146 @@ describe('AgendaTracker', () => {
     expect(events).toHaveLength(0);
   });
 
-  it('clears item evidence when a prior covered/partial item transitions back to pending', async () => {
-    const triage = vi.fn<TriageFn>()
-      .mockResolvedValueOnce(agendaResponse([
-        { id: 'a1', state: 'covered', evidence: 'they confirmed' },
-      ]))
-      .mockResolvedValueOnce(agendaResponse([
-        { id: 'a1', state: 'pending' },
-      ]));
-
+  /** One scheduled reconcile pass per step, growing the transcript each time. */
+  async function reconcileThrough(
+    agenda: string,
+    steps: Array<{ said: string; answer: string }>,
+  ) {
+    const triage = vi.fn<TriageFn>();
+    for (const step of steps) triage.mockResolvedValueOnce(step.answer);
     const tracker = make(triage);
-    let words = 100;
+    let transcript = '';
+    let words = 0;
     tracker.start({
-      agenda: 'Confirm hiring plan',
-      transcriptProvider: () => 'long enough transcript content here',
+      agenda,
+      transcriptProvider: () => transcript,
       wordCountProvider: () => words,
     });
+    const history: AgendaStatus[] = [];
+    for (const step of steps) {
+      transcript += `${transcript ? '\n' : ''}[Meeting] ${step.said}`;
+      words += 100;
+      await vi.advanceTimersByTimeAsync(30_000);
+      history.push(tracker.getStatus());
+    }
+    return history;
+  }
 
-    words = 200;
-    await vi.advanceTimersByTimeAsync(30_000);
-    await Promise.resolve();
-    expect(tracker.getStatus().items[0]).toMatchObject({
-      state: 'covered',
-      evidence: 'they confirmed',
+  it('keeps a covered item covered when a later pass forgets it (2026-12-04: 5 of 8 fell to 1)', async () => {
+    const hiring = agendaResponse([{ id: 'a1', state: 'covered', evidence: 'We confirmed the hiring plan' }]);
+    const [, first, second, third] = await reconcileThrough('Confirm hiring plan', [
+      { said: 'We confirmed the hiring plan for two engineers.', answer: hiring },
+      { said: 'Great, both start in March.', answer: hiring },
+      { said: 'Moving on to the offsite and the travel budget.', answer: agendaResponse([{ id: 'a1', state: 'pending' }], ['a1']) },
+      { said: 'Thanks everyone, we are at time.', answer: agendaResponse([{ id: 'a1', state: 'partial', evidence: 'the travel budget' }], ['a1']) },
+    ]);
+    expect(first!.items[0]!.state).toBe('covered');
+    for (const later of [second!, third!]) {
+      expect(later.items[0]).toMatchObject({ state: 'covered', evidence: 'We confirmed the hiring plan' });
+      expect(later.missing).toEqual([]);
+    }
+  });
+
+  it('holds an item covered in the opening after it leaves the reconcile window', async () => {
+    const filler = 'and then we talked about something else entirely '.repeat(1_400);
+    expect(filler.length).toBeGreaterThan(MAX_RECONCILE_CHARS);
+    const hiring = agendaResponse([{ id: 'a1', state: 'covered', evidence: 'We confirmed the hiring plan' }]);
+    const history = await reconcileThrough('Confirm hiring plan', [
+      { said: 'We confirmed the hiring plan for two engineers.', answer: hiring },
+      { said: 'Great, both start in March.', answer: hiring },
+      { said: filler, answer: agendaResponse([{ id: 'a1', state: 'pending' }]) },
+    ]);
+    expect(history[2]!.items[0]!.state).toBe('covered');
+  });
+
+  it('un-ticks an item whose quote was never said', async () => {
+    const invented = agendaResponse([{ id: 'a1', state: 'covered', evidence: 'they signed off on hiring ten people' }]);
+    const history = await reconcileThrough('Confirm hiring plan', [
+      { said: 'Morning all, how was the weekend.', answer: invented },
+      { said: 'Not bad at all, how about yours.', answer: invented },
+      { said: 'Good thanks, shall we start.', answer: agendaResponse([{ id: 'a1', state: 'pending' }]) },
+    ]);
+    expect(history[1]!.items[0]!.state).toBe('covered');
+    expect(history[2]!.items[0]!.state).toBe('pending');
+    expect(history[2]!.items[0]!.evidence).toBeUndefined();
+  });
+
+  it('re-opens a covered item only on a new quote said after it was covered', async () => {
+    const covered = agendaResponse([{ id: 'a1', state: 'covered', evidence: 'pricing is fixed at ten thousand' }]);
+    const opening = 'So the pricing is fixed at ten thousand and everybody agreed.';
+    const reopenLine = 'Actually we are re-opening pricing, the CFO wants an hourly option.';
+
+    const real = await reconcileThrough('Pricing', [
+      { said: opening, answer: covered },
+      { said: 'Good, that is settled then.', answer: covered },
+      { said: reopenLine, answer: agendaResponse([{ id: 'a1', state: 'partial', evidence: 'we are re-opening pricing, the CFO wants an hourly option' }], [], ['a1']) },
+    ]);
+    expect(real[2]!.items[0]).toMatchObject({ state: 'partial', evidence: expect.stringContaining('CFO') });
+
+    const oldQuote = await reconcileThrough('Pricing', [
+      { said: opening, answer: covered },
+      { said: 'Good, that is settled then.', answer: covered },
+      { said: 'Next up is the launch date for the spring release.', answer: agendaResponse([{ id: 'a1', state: 'partial', evidence: 'pricing is fixed at ten thousand' }], [], ['a1']) },
+    ]);
+    expect(oldQuote[2]!.items[0]!.state).toBe('covered');
+
+    const notDeclared = await reconcileThrough('Pricing', [
+      { said: opening, answer: covered },
+      { said: 'Good, that is settled then.', answer: covered },
+      { said: reopenLine, answer: agendaResponse([{ id: 'a1', state: 'partial', evidence: 'the CFO wants an hourly option' }]) },
+    ]);
+    expect(notDeclared[2]!.items[0]!.state).toBe('covered');
+  });
+
+  it('needs two passes in a row to tick an item, so one stray read never sticks', async () => {
+    const stray = agendaResponse([{ id: 'a1', state: 'covered', evidence: 'I would rather visit the office myself' }]);
+    const none = agendaResponse([{ id: 'a1', state: 'pending' }]);
+    const history = await reconcileThrough('Webinar series', [
+      { said: 'I would rather visit the office myself.', answer: stray },
+      { said: 'The parking there is easy.', answer: none },
+      { said: 'And the coffee is good.', answer: stray },
+      { said: 'Anyway, back to the list.', answer: none },
+    ]);
+    expect(history.map((h) => h.items[0]!.state)).toEqual(['partial', 'partial', 'partial', 'partial']);
+  });
+
+  it('lets the last pass of the meeting tick an item on its own', async () => {
+    const tracker = make(vi.fn<TriageFn>().mockResolvedValue(
+      agendaResponse([{ id: 'a1', state: 'covered', evidence: 'next call is on the fifth' }]),
+    ));
+    startWith(tracker, { agenda: 'Next steps', transcript: '[You] So the next call is on the fifth, talk then.' });
+    await tracker.evaluateNow();
+    expect(tracker.getStatus().items[0]!.state).toBe('covered');
+  });
+
+  it('counts a delta hit as the first of the two passes', async () => {
+    const budget = agendaResponse([{ id: 'a1', state: 'covered', evidence: 'The budget is approved' }]);
+    const tracker = make(vi.fn<TriageFn>().mockResolvedValue(budget));
+    let words = 0;
+    tracker.start({
+      agenda: 'Approve budget',
+      transcriptProvider: () => '[Meeting] The budget is approved.',
+      wordCountProvider: () => words,
     });
-
-    words = 400;
+    tracker.noteSegment('The budget is approved.', 'meeting');
+    await vi.advanceTimersByTimeAsync(300);
+    expect(tracker.getStatus().items[0]!.state).toBe('partial');
+    words = 50;
     await vi.advanceTimersByTimeAsync(30_000);
-    await Promise.resolve();
-    const after = tracker.getStatus().items[0]!;
-    expect(after.state).toBe('pending');
-    expect(after.evidence).toBeUndefined();
+    expect(tracker.getStatus().items[0]!.state).toBe('covered');
+  });
+
+  it('never calls an item with a quote behind it "not discussed"', async () => {
+    const answer = agendaResponse([
+      { id: 'a1', state: 'covered', evidence: 'We confirmed the hiring plan' },
+      { id: 'a2', state: 'partial', evidence: 'The travel budget came up too' },
+      { id: 'a3', state: 'pending' },
+    ], ['a1', 'a2', 'a3', 'a99']);
+    const [, status] = await reconcileThrough('Hiring plan\nTravel budget\nRisks', [
+      { said: 'We confirmed the hiring plan. The travel budget came up too.', answer },
+      { said: 'We are at time.', answer },
+    ]);
+    expect(status!.missing).toEqual(['Only touched on: Travel budget', 'Not discussed yet: Risks']);
   });
 
   it('aborts the in-flight triage call on stop() without emitting an error', async () => {
