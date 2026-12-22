@@ -31,7 +31,7 @@ final class AudioCheckTests: XCTestCase {
     }
 
     func testToneIsAQuietSevenKilohertzWav() throws {
-        let url = try AudioCheck.toneFile()
+        let url = try TestTone.file()
         let data = try Data(contentsOf: url)
         XCTAssertEqual(String(decoding: data.prefix(4), as: UTF8.self), "RIFF")
         let samples = data.dropFirst(44).withUnsafeBytes { Array($0.bindMemory(to: Int16.self)) }

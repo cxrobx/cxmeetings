@@ -109,52 +109,6 @@ final class CaptureHealthTests: XCTestCase {
         )
     }
 
-    // MARK: - Meeting verdict
-
-    func testMeetingHealthyWhenAnyRealSignalSeen() {
-        XCTAssertEqual(
-            AudioCaptureManager.meetingVerdict(buffers: 98, nonZero: 1, elapsed: 100),
-            .healthy
-        )
-    }
-
-    func testMeetingWaitsOutGraceBeforeCallingItSilent() {
-        XCTAssertEqual(
-            AudioCaptureManager.meetingVerdict(buffers: 20, nonZero: 0, elapsed: 24.9, grace: 25.0),
-            .wait
-        )
-    }
-
-    func testMeetingSilentOnceGraceElapsesWithOnlyZeroBuffers() {
-        XCTAssertEqual(
-            AudioCaptureManager.meetingVerdict(buffers: 25, nonZero: 0, elapsed: 25.0, grace: 25.0),
-            .silent
-        )
-    }
-
-    func testMeetingNoBuffersIsNotReportedAsSilent() {
-        // No buffers at all is a broken stream, not bad audio routing. This
-        // watchdog would only mislead, so it stays quiet and lets the mic /
-        // device-error paths own that case.
-        XCTAssertEqual(
-            AudioCaptureManager.meetingVerdict(buffers: 0, nonZero: 0, elapsed: 600),
-            .wait
-        )
-    }
-
-    func testMeetingRealWorldSilentSessionIsCaught() {
-        // 2026-07-31: 98 buffers delivered, 2 carrying signal → healthy.
-        // Strip those 2 and it is the all-zero case the watchdog must flag.
-        XCTAssertEqual(
-            AudioCaptureManager.meetingVerdict(buffers: 98, nonZero: 2, elapsed: 100),
-            .healthy
-        )
-        XCTAssertEqual(
-            AudioCaptureManager.meetingVerdict(buffers: 98, nonZero: 0, elapsed: 100),
-            .silent
-        )
-    }
-
     // MARK: - Counters
 
     func testCountersDistinguishNoBuffersFromZeroValuedBuffers() {

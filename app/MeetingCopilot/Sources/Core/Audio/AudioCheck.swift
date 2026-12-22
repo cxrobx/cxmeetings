@@ -10,8 +10,7 @@ import Observation
 /// first. Like the ship gate's self-test (CaptureSelfTest,
 /// scripts/capture-selftest.sh) it plays a 7 kHz tone at -50 dBFS while it
 /// listens: a process tap delivers nothing while no process makes sound
-/// (gotcha #31). The tone is played by `afplay`, a separate process, because
-/// the tap excludes this app's own audio (gotcha #20).
+/// (gotcha #31). See `TestTone`.
 @Observable
 @MainActor
 final class AudioCheck {
@@ -65,8 +64,7 @@ final class AudioCheck {
     /// The running check's capture, for the menu bar's level bars.
     private(set) var capture: AudioCaptureManager?
     private var task: Task<Void, Never>?
-    private var tone: Process?
-    private var toneLoop: Task<Void, Never>?
+    private let tone = TestTone()
 
     var isRunning: Bool {
         if case .running = phase { return true }
@@ -87,7 +85,7 @@ final class AudioCheck {
         self.capture = capture
         phase = .running(heardMic: false, heardMeeting: false)
         appLog("[AudioCheck] started")
-        startTone()
+        tone.start()
         task = Task { @MainActor [weak self] in
             var outcome: Outcome
             do {
@@ -109,7 +107,7 @@ final class AudioCheck {
             }
             await capture.stopCapture()
             guard let self else { return }
-            self.stopTone()
+            self.tone.stop()
             self.capture = nil
             self.task = nil
             if Task.isCancelled {
@@ -137,53 +135,5 @@ final class AudioCheck {
 
     func dismissResult() {
         if case .done = phase { phase = .idle }
-    }
-
-    // MARK: Tone
-
-    private func startTone() {
-        guard let url = try? Self.toneFile() else {
-            appLog("[AudioCheck] no tone file; the meeting track may read as nothing")
-            return
-        }
-        // afplay plays one file and exits; loop it until the check ends.
-        toneLoop = Task { @MainActor [weak self] in
-            while !Task.isCancelled {
-                let p = Process()
-                p.executableURL = URL(fileURLWithPath: "/usr/bin/afplay")
-                p.arguments = [url.path]
-                do { try p.run() } catch {
-                    appLog("[AudioCheck] afplay failed: \(error)")
-                    return
-                }
-                self?.tone = p
-                while p.isRunning && !Task.isCancelled {
-                    try? await Task.sleep(nanoseconds: 100_000_000)
-                }
-            }
-        }
-    }
-
-    private func stopTone() {
-        toneLoop?.cancel()
-        toneLoop = nil
-        if let tone, tone.isRunning { tone.terminate() }
-        tone = nil
-    }
-
-    /// 2 s of 7 kHz at -50 dBFS, mono PCM16 (16 kHz, AudioWAV's rate; 7 kHz
-    /// is under its 8 kHz limit): inaudible in practice, kept by the 16 kHz
-    /// track, and non-zero on the tap. The tone scripts/capture-selftest.sh plays.
-    static func toneFile() throws -> URL {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("meeting-copilot-check-tone.wav")
-        if FileManager.default.fileExists(atPath: url.path) { return url }
-        let rate = 16_000, seconds = 2, freq = 7_000.0, amp = 0.003
-        var pcm = Data(capacity: rate * seconds * 2)
-        for i in 0..<(rate * seconds) {
-            let v = Int16(amp * 32_767 * sin(2 * .pi * freq * Double(i) / Double(rate)))
-            withUnsafeBytes(of: v.littleEndian) { pcm.append(contentsOf: $0) }
-        }
-        try AudioWAV.encode(int16PCM: pcm).write(to: url, options: .atomic)
-        return url
     }
 }

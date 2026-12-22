@@ -234,13 +234,18 @@ final class AudioCaptureManager: NSObject {
     private var micLastSignalSeen: Int = 0
     private var micLastSignalAt: Date?
     private var warnedMicDead = false
-    private var warnedMeetingSilent = false
+    /// Tells a quiet call from a dead meeting track (see `MeetingSilenceWatch`).
+    private var silenceWatch: MeetingSilenceWatch?
+    private let probeTone = TestTone()
+    private let toneMask = ToneMask()
     private var onCaptureWarning: ((String) -> Void)?
     /// The mic is dead after its restart ladder (message for the user), and
     /// its recovery. Separate from `onCaptureWarning` so the app can mark the
     /// mic specifically and clear the alarm when audio returns.
     var onMicDead: ((String) -> Void)?
     var onMicRecovered: (() -> Void)?
+    /// The meeting track is heard again after a capture warning about it.
+    var onMeetingRecovered: (() -> Void)?
     /// The meeting track's peak over the last second, from the capture
     /// thread. A paused meeting listens to it (PauseAlerts).
     var onMeetingPeakSecond: ((Float) -> Void)?
@@ -265,10 +270,6 @@ final class AudioCaptureManager: NSObject {
     /// After the restart ladder is spent, keep trying this often. A dead mic is
     /// never acceptable to leave alone for the rest of a meeting.
     private static let micPersistentRetrySec: TimeInterval = 30.0
-    /// How long the meeting track may stay digitally silent before warning.
-    /// Long enough to survive a genuinely quiet opening, short enough to still
-    /// be actionable while the meeting is running.
-    private static let meetingSilenceGraceSec: TimeInterval = 25.0
     private static let healthPollIntervalSec: TimeInterval = 1.0
 
     /// Output-device name fragments that indicate a virtual / aggregate
@@ -425,6 +426,8 @@ final class AudioCaptureManager: NSObject {
         healthTimer = nil
         healthStartedAt = nil
         micWatchdogArmedAt = nil
+        silenceWatch = nil
+        endToneProbe()
         captureHealth.resetAll()
 
         // Tear down VAD emitters (after flushPendingAudio has drained them).
@@ -539,6 +542,14 @@ final class AudioCaptureManager: NSObject {
 
     @available(macOS 14.2, *)
     private func startProcessTapCapture() async throws {
+        systemTap = try await startTap()
+        let outputName = getDefaultDeviceName(selector: kAudioHardwarePropertyDefaultOutputDevice)
+        appLog("[AudioCapture] Process tap started. output=\"\(outputName)\" input=\"\(getDefaultDeviceName(selector: kAudioHardwarePropertyDefaultInputDevice))\"")
+    }
+
+    /// `old` is stopped first: two live taps would feed the sink from two threads.
+    @available(macOS 14.2, *)
+    private func startTap(replacing old: SystemAudioTap? = nil) async throws -> SystemAudioTap {
         let tap = SystemAudioTap { [weak self] samples, peak in
             self?.ingestMeetingSamples(samples, int16: nil, peak: peak)
         }
@@ -550,12 +561,11 @@ final class AudioCaptureManager: NSObject {
         // costs that one session the tap; the grant still lands.)
         try await Self.boundedStart(Self.meetingStartTimeoutSec, what: "process tap", start: { done in
             DispatchQueue.global(qos: .userInitiated).async {
+                old?.stop()
                 done(Result { try tap.start() })
             }
         }, onLate: { _ in tap.stop() })
-        systemTap = tap
-        let outputName = getDefaultDeviceName(selector: kAudioHardwarePropertyDefaultOutputDevice)
-        appLog("[AudioCapture] Process tap started. output=\"\(outputName)\" input=\"\(getDefaultDeviceName(selector: kAudioHardwarePropertyDefaultInputDevice))\"")
+        return tap
     }
 
     /// Single sink for meeting-track samples from either backend: feeds the
@@ -563,7 +573,12 @@ final class AudioCaptureManager: NSObject {
     /// per-second peak log, and the level meter. Called on the live backend's
     /// capture thread. `int16` is ScreenCaptureKit's precomputed quantization;
     /// the tap passes nil and it is computed only if the timer path needs it.
-    private func ingestMeetingSamples(_ samples: [Float], int16: Data?, peak: Float) {
+    private func ingestMeetingSamples(_ heard: [Float], int16: Data?, peak heardPeak: Float) {
+        // The watchdog's own test tone is not part of the meeting.
+        let blank = toneMask.shouldBlank(peak: heardPeak)
+        let samples = blank ? [Float](repeating: 0, count: heard.count) : heard
+        let int16 = blank ? nil : int16
+        let peak = blank ? 0 : heardPeak
         frameStreamer?.append(int16 ?? Self.quantize(samples), source: .meeting)
         if let emitter = meetingEmitter {
             emitter.ingest(samples: samples)
@@ -1135,7 +1150,7 @@ final class AudioCaptureManager: NSObject {
         micLastSignalSeen = 0
         micLastSignalAt = now
         warnedMicDead = false
-        warnedMeetingSilent = false
+        silenceWatch = MeetingSilenceWatch(startedAt: now)
         captureHealth.resetAll()
 
         // Same RunLoop rationale as startChunkTimer(): after the async
@@ -1150,8 +1165,8 @@ final class AudioCaptureManager: NSObject {
     /// Poll the capture counters and act on the two failure modes that
     /// previously went unnoticed for an entire meeting.
     ///
-    /// The decisions themselves live in the pure `micVerdict` / `meetingVerdict`
-    /// functions below so they can be unit-tested without timers, devices, or
+    /// The decisions themselves live in the pure `micVerdict` function below
+    /// and in `MeetingSilenceWatch` so they can be unit-tested without timers, devices, or
     /// a live meeting; this function only performs the resulting side effects.
     private func checkCaptureHealth() {
         guard isCapturing else { return }
@@ -1240,16 +1255,94 @@ final class AudioCaptureManager: NSObject {
         }
 
         // --- Meeting: buffers arriving, but every sample is zero. ---
-        if let startedAt = healthStartedAt, !warnedMeetingSilent {
-            let verdict = Self.meetingVerdict(
-                buffers: stats.meetingBuffers,
-                nonZero: stats.meetingNonZero,
-                elapsed: now.timeIntervalSince(startedAt)
-            )
-            if verdict == .silent {
-                warnedMeetingSilent = true
-                appLog("[AudioCapture] WATCHDOG meeting track silent — \(stats.meetingBuffers) buffers, all zero (output=\"\(currentOutputDevice)\")")
-                onCaptureWarning?(Self.meetingSilenceWarning(outputDevice: currentOutputDevice, backend: meetingBackend))
+        if let action = silenceWatch?.tick(
+            now: now,
+            buffers: stats.meetingBuffers,
+            nonZero: stats.meetingNonZero,
+            toneHeard: toneMask.heard,
+            toneFailed: probeTone.failed
+        ) {
+            perform(action)
+        }
+    }
+
+    private func perform(_ action: MeetingSilenceWatch.Action) {
+        switch action {
+        case .none:
+            break
+        case .startProbe:
+            // ScreenCaptureKit's per-app filter can't hear `afplay`, so there
+            // the tone would prove nothing. Warn once, and only when nothing
+            // has been heard all session: a pause mid-call is not a fault.
+            guard meetingBackend == .processTap else {
+                silenceWatch = nil
+                if captureHealth.snapshot().meetingNonZero == 0 { warnMeetingSilent() }
+                return
+            }
+            appLog("[AudioCapture] WATCHDOG meeting track all zeros — playing the test tone")
+            toneMask.begin()
+            probeTone.start()
+        case .endProbeQuiet:
+            endToneProbe()
+            appLog("[AudioCapture] WATCHDOG test tone heard — meeting audio works, the call is quiet")
+        case .endProbe:
+            endToneProbe()
+        case .endProbeUntested(let firstTime):
+            endToneProbe()
+            appLog("[AudioCapture] WATCHDOG meeting track all zeros, and the test tone could not be played")
+            if firstTime {
+                onCaptureWarning?("No meeting audio detected yet. If you can hear the other side, check System Audio Recording permission for Meeting Copilot in System Settings → Privacy & Security.")
+            }
+        case .rebuild:
+            appLog("[AudioCapture] WATCHDOG meeting track dead — rebuilding the process tap")
+            rebuildDeadTap()
+        case .endProbeDead(let firstTime):
+            endToneProbe()
+            appLog("[AudioCapture] WATCHDOG meeting track dead after a rebuild (output=\"\(currentOutputDevice)\") — retrying in \(Int(MeetingSilenceWatch.afterDead))s")
+            if firstTime { warnMeetingSilent() }
+        case .recovered:
+            endToneProbe()
+            appLog("[AudioCapture] WATCHDOG meeting track recovered")
+            onMeetingRecovered?()
+        }
+    }
+
+    private func warnMeetingSilent() {
+        onCaptureWarning?(Self.meetingSilenceWarning(outputDevice: currentOutputDevice, backend: meetingBackend))
+    }
+
+    private func endToneProbe() {
+        probeTone.stop()
+        toneMask.end()
+    }
+
+    /// Replace a tap that can't hear the test tone. The old one is stopped and
+    /// the new one started off the main thread, both inside the start timeout.
+    private func rebuildDeadTap() {
+        guard #available(macOS 14.2, *) else { return }
+        // An output-device rebuild still waiting would only restart it again.
+        pendingTapRestart?.cancel()
+        let old = systemTap as? SystemAudioTap
+        systemTap = nil
+        let session = healthStartedAt
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            var result = MeetingSilenceWatch.RebuildResult.succeeded
+            do {
+                let tap = try await self.startTap(replacing: old)
+                // The meeting ended, or another began, while Core Audio worked.
+                guard self.isCapturing, self.healthStartedAt == session else {
+                    tap.stop()
+                    return
+                }
+                self.systemTap = tap
+            } catch {
+                guard self.isCapturing, self.healthStartedAt == session else { return }
+                appLog("[AudioCapture] process tap rebuild failed: \(error.localizedDescription)")
+                result = .failed
+            }
+            if let action = self.silenceWatch?.rebuildFinished(result, now: Date()) {
+                self.perform(action)
             }
         }
     }
@@ -1299,34 +1392,6 @@ final class AudioCaptureManager: NSObject {
         return restartsUsed < maxRestarts ? .restart : .giveUp
     }
 
-    /// What to do about a meeting track that is delivering buffers.
-    enum MeetingVerdict: Equatable {
-        /// Real signal has been seen.
-        case healthy
-        /// Nothing conclusive yet — no buffers at all, or still inside grace.
-        case wait
-        /// Buffers are arriving but every sample so far has been zero.
-        case silent
-    }
-
-    /// Decide whether ScreenCaptureKit is delivering real audio or zeros.
-    ///
-    /// Requires `buffers > 0` before it will ever say `.silent`: with no
-    /// buffers at all the problem is the stream, not the routing, and this
-    /// watchdog has nothing useful to say about it.
-    ///
-    /// Pure so it can be tested without a live capture.
-    static func meetingVerdict(
-        buffers: Int,
-        nonZero: Int,
-        elapsed: TimeInterval,
-        grace: TimeInterval = meetingSilenceGraceSec
-    ) -> MeetingVerdict {
-        if nonZero > 0 { return .healthy }
-        if buffers == 0 || elapsed < grace { return .wait }
-        return .silent
-    }
-
     /// Build the user-facing warning for a digitally-silent meeting track.
     /// Naming the output device is what makes it self-diagnosing — the same
     /// reasoning behind notes4chris's `blackholeFallbackWarning`.
@@ -1337,7 +1402,7 @@ final class AudioCaptureManager: NSObject {
     /// no error (gotcha #20).
     static func meetingSilenceWarning(outputDevice: String, backend: AppSettings.MeetingAudioSource) -> String {
         if backend == .processTap {
-            return "No meeting audio detected — the system audio tap is delivering silence. If you can hear the other side, Meeting Copilot is probably missing System Audio Recording permission: enable it in System Settings → Privacy & Security, then restart the session."
+            return "The other side of the meeting isn't being captured: a test tone didn't come through, even after restarting meeting audio. Check System Audio Recording permission for Meeting Copilot in System Settings → Privacy & Security. It keeps retrying every minute."
         }
         let base = "No meeting audio detected — ScreenCaptureKit is delivering silence."
         if Self.virtualOutputTokens.contains(where: { outputDevice.localizedCaseInsensitiveContains($0) }) {

@@ -312,6 +312,13 @@ final class SessionManager {
         audioCaptureManager.onMicDead = { [weak self] message in
             Task { @MainActor in self?.setMicDead(app: true, message: message) }
         }
+        audioCaptureManager.onMeetingRecovered = { [weak self] in
+            Task { @MainActor in
+                // A dead mic's warning is not ours to clear.
+                guard let self, !self.micDead else { return }
+                self.captureWarning = nil
+            }
+        }
         audioCaptureManager.onMicRecovered = { [weak self] in
             Task { @MainActor in self?.setMicDead(app: false) }
         }
