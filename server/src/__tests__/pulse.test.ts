@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import {
   CLOSE_OUT_LEAD_MS,
   MeetingPulse,
@@ -7,6 +7,7 @@ import {
   buildPulsePrompt,
   detectWrapUp,
   parsePulse,
+  type MeetingPulseDeps,
   type MeetingPulseResult,
 } from '../intelligence/pulse.js';
 
@@ -127,7 +128,7 @@ describe('buildPulsePrompt', () => {
 describe('MeetingPulse', () => {
   let words: number;
   let pulses: MeetingPulseResult[];
-  let ask: ReturnType<typeof vi.fn>;
+  let ask: Mock<NonNullable<MeetingPulseDeps['ask']>>;
   let pulse: MeetingPulse;
   const t0 = new Date('2026-09-22T20:00:00Z').getTime();
 
@@ -136,7 +137,7 @@ describe('MeetingPulse', () => {
     vi.setSystemTime(t0);
     words = 0;
     pulses = [];
-    ask = vi.fn(async () => ANSWER);
+    ask = vi.fn<NonNullable<MeetingPulseDeps['ask']>>(async () => ANSWER);
     pulse = new MeetingPulse({ ask, now: () => Date.now() });
     pulse.on('pulse', (p: MeetingPulseResult) => pulses.push(p));
     pulse.start({
