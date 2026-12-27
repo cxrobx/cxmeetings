@@ -1,13 +1,15 @@
 import test from 'node:test';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { WebSocket } from 'ws';
 
 test('verified admission feeds the actual engine and archives the desktop session once', async (t) => {
-  const home = mkdtempSync(join(tmpdir(), 'cxmeet-engine-'));
+  const home = realpathSync(mkdtempSync(join(tmpdir(), 'cxmeet-engine-')));
   t.after(() => rmSync(home, { recursive: true, force: true }));
   const base = join(home, '.meeting-copilot');
   mkdirSync(base);
@@ -40,10 +42,25 @@ test('verified admission feeds the actual engine and archives the desktop sessio
   const { AgendaTracker } = await import('../dist/intelligence/agenda.js');
   t.mock.method(AgendaTracker.prototype, 'evaluateNow', async () => {});
   const desktop = desktopForDuo();
+  // Exercise the real helper against the engine's still-open SQLite DB.
+  // Only the synthetic home is visible. The short call must never file.
   const done = [];
+  let filing;
+  mkdirSync(join(home, 'Documents/CX/Meetings'), { recursive: true });
+  mkdirSync(join(home, 'Documents/CXNotesRecordings/recordings'), { recursive: true });
   for (const type of [SummaryWorker, ReviewWorker]) {
     t.mock.method(type.prototype, 'execute', async function (params) {
       done.push({ name: this.name, params });
+      if (this.name === 'summary') {
+        filing = spawnSync(process.execPath, [fileURLToPath(new URL('./vault-helper.mjs', import.meta.url))], {
+          env: { HOME: home, PATH: '/usr/bin:/bin' },
+          input: JSON.stringify({
+            op: 'file', id: params.sessionId, endedAt: params.endedAt, markdown: 'Test notes',
+          }),
+          encoding: 'utf8',
+          timeout: 9000,
+        });
+      }
       return {
         success: true,
         summary: 'Fixture',
@@ -130,6 +147,11 @@ test('verified admission feeds the actual engine and archives the desktop sessio
   assert.equal((await send('/context-sources/add', same, {})).code, 403);
   assert.equal((await send('/present/chat', { ...same, origin: 'null' }, {})).code, 403);
   assert.equal((await send('/settings', { ...same, 'x-cxmeetings': '' }, {})).code, 403);
+  const settings = JSON.parse((await send('/settings', same)).data);
+  assert.equal(settings.vaultReady, false);
+  assert.equal(settings.settings.summaryAutoWrite, false);
+  assert.equal((await send('/settings', same, { summaryAutoWrite: true })).code, 200);
+  assert.equal(JSON.parse((await send('/settings', same)).data).settings.summaryAutoWrite, true);
   const page = await send('/present', { ...peer, 'x-cxmeetings': 'ios-desktop' });
   assert.match(page.data, /window.cxDuo =/);
   assert.match(page.data, /window.startSession =/);
@@ -191,6 +213,9 @@ test('verified admission feeds the actual engine and archives the desktop sessio
   assert.equal(desktop.active, false);
   assert.deepEqual(synced, [id]);
   assert.deepEqual(done.map((d) => d.name).sort(), ['review', 'summary']);
+  assert.equal(filing.status, 0);
+  assert.match(JSON.parse(filing.stdout).skipped, /too short/);
+  assert.deepEqual(readdirSync(join(home, 'Documents/CX/Meetings')), []);
   assert.equal(done.find((d) => d.name === 'review').params.mixed, true);
   assert.equal(done.find((d) => d.name === 'review').params.goals, start.goals);
   const segments = JSON.parse((await send('/present/transcript?session=' + id, same)).data).segments;

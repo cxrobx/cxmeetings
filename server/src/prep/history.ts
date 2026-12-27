@@ -1,3 +1,4 @@
+import { vaultHistory } from '../duo/vault.js';
 import { sessionsRoot, duoHost } from '../session/root.js';
 import Database from 'better-sqlite3';
 import { homedir } from 'node:os';
@@ -159,44 +160,9 @@ export async function history(meeting: Meeting, topics: string[], home = homedir
 
   const names = people(meeting.attendees).filter((n) => n.includes(' ') || n.includes('@'));
   const matches = (s: string) => names.some((n) => includes(s, n)) || related(meeting, s, s);
-  const notes = join(home, 'Documents', 'CX', 'Meetings');
-  // CXNotes sorts notes into client folders. A filename with only a
-  // first name needs corroboration in the participants section.
-  const noteFiles: { path: string; file: string; at: number }[] = [];
-  async function scan(folder: string, depth: number) {
-    let entries;
-    try {
-      entries = await readdir(folder, { withFileTypes: true });
-    } catch {
-      return;
-    }
-    for (const e of entries) {
-      if (e.name.startsWith('.') || e.isSymbolicLink()) continue;
-      const path = join(folder, e.name);
-      if (depth && e.isDirectory()) await scan(path, depth - 1);
-      if (!e.isFile() || !e.name.endsWith('.md')) continue;
-      const file = e.name.slice(0, -3);
-      if (!exported.has(file) && !matches(file) && !names.some((n) => includes(file, n.split(' ')[0]!))) continue;
-      const st = await lstat(path).catch(() => null);
-      if (st && st.mtimeMs < meeting.startedAt) noteFiles.push({ path, file, at: st.mtimeMs });
-    }
-  }
-  if (!duoHost) await scan(notes, 2);
-  let used = 0;
-  for (const { path, file, at } of noteFiles.sort((a, b) => b.at - a.at).slice(0, 24)) {
-    const body = await small(path);
-    const participants =
-      body
-        .split(/^## Participants[ \t]*$/im)[1]
-        ?.trim()
-        .split(/\n#|\n\n/)[0] || '';
-    if (!exported.has(file) && !matches(file) && !related(meeting, file, participants)) continue;
-    const line = body.split('\n').find((l) => anchor.test(l) && !/^#/.test(l) && l.length < 380);
-    if (line) {
-      out.push({ source: 'Onyx', title: file, detail: 'Updated ' + stamp(at), quote: line });
-      if (++used >= 3) break;
-    }
-  }
+  out.push(...(duoHost
+    ? await vaultHistory(meeting)
+    : await readNoteHistory(meeting, join(home, 'Documents', 'CX', 'Meetings'), exported)));
   try {
     const db = new Database(join(home, 'Library/Application Support/com.cxtasks.app/cxtasks.db'), {
       readonly: true,
@@ -262,4 +228,53 @@ export async function history(meeting: Meeting, topics: string[], home = homedir
     .filter((r) => !r.detail.endsWith(' · CXTasks done'))
     .sort((a, b) => rank(b.title) - rank(a.title) || b.at - a.at);
   return [...carry.slice(0, 5), ...out];
+}
+
+// Only the markdown excerpt search is shared with the restricted Duo helper.
+// Mail, tasks, session databases and recorder transcripts stay outside it.
+export async function readNoteHistory(
+  meeting: Meeting, notes: string, exported = new Set<string>(),
+): Promise<Reference[]> {
+  const out: Reference[] = [];
+  if (!people(meeting.attendees).length) return out;
+  const names = people(meeting.attendees).filter((n) => n.includes(' ') || n.includes('@'));
+  const matches = (s: string) => names.some((n) => includes(s, n)) || related(meeting, s, s);
+  // CXNotes sorts notes into client folders. A filename with only a
+  // first name needs corroboration in the participants section.
+  const noteFiles: { path: string; file: string; at: number }[] = [];
+  async function scan(folder: string, depth: number) {
+    let entries;
+    try {
+      entries = await readdir(folder, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const e of entries) {
+      if (e.name.startsWith('.') || e.isSymbolicLink()) continue;
+      const path = join(folder, e.name);
+      if (depth && e.isDirectory()) await scan(path, depth - 1);
+      if (!e.isFile() || !e.name.endsWith('.md')) continue;
+      const file = e.name.slice(0, -3);
+      if (!exported.has(file) && !matches(file) && !names.some((n) => includes(file, n.split(' ')[0]!))) continue;
+      const st = await lstat(path).catch(() => null);
+      if (st && st.mtimeMs < meeting.startedAt) noteFiles.push({ path, file, at: st.mtimeMs });
+    }
+  }
+  await scan(notes, 2);
+  let used = 0;
+  for (const { path, file, at } of noteFiles.sort((a, b) => b.at - a.at).slice(0, 24)) {
+    const body = await small(path);
+    const participants =
+      body
+        .split(/^## Participants[ \t]*$/im)[1]
+        ?.trim()
+        .split(/\n#|\n\n/)[0] || '';
+    if (!exported.has(file) && !matches(file) && !related(meeting, file, participants)) continue;
+    const line = body.split('\n').find((l) => anchor.test(l) && !/^#/.test(l) && l.length < 380);
+    if (line) {
+      out.push({ source: 'Onyx', title: file, detail: 'Updated ' + stamp(at), quote: line });
+      if (++used >= 3) break;
+    }
+  }
+  return out;
 }

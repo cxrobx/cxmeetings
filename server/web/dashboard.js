@@ -6160,8 +6160,8 @@
         '<div class="settings-field"><label>Live assistance on by default</label>' +
           '<label class="settings-check"><input type="checkbox" id="setCoach"' + (s.monitorDefaults && s.monitorDefaults.coach ? ' checked' : '') + '> Recovery coach (recommended)</label>' +
           '<label class="settings-check" style="margin-top:4px"><input type="checkbox" id="setFactcheck"' + (s.monitorDefaults && s.monitorDefaults.factcheck ? ' checked' : '') + '> Fact-check (extra cost while on)</label></div>' +
-        (window.cxDuo ?
-          '<div class="settings-field"><label>Summaries</label><div class="settings-hint">Saved with the meeting. Vault access is off on the mini.</div></div>' :
+        (window.cxDuo && !d.vaultReady ?
+          '<div class="settings-field"><label>Summaries</label><div class="settings-hint">Vault unavailable on the mini. Summaries stay with the meeting.</div></div>' :
           '<div class="settings-field"><label>Summaries</label>' +
           '<label class="settings-check"><input type="checkbox" id="setAutoWrite"' + (s.summaryAutoWrite ? ' checked' : '') + '> Save a note to ~/Documents/CX/Meetings after a call</label>' +
           '<div class="settings-hint">Skipped when CXNotes recorded the same call, because it files its own note. Never replaces an existing note.</div></div>') +
@@ -6193,7 +6193,7 @@
             coach: document.getElementById('setCoach').checked,
             factcheck: document.getElementById('setFactcheck').checked,
           },
-          summaryAutoWrite: window.cxDuo ? undefined : document.getElementById('setAutoWrite').checked,
+          summaryAutoWrite: document.getElementById('setAutoWrite')?.checked,
           matchVaultAppearance: document.getElementById('setVaultLook').checked,
           showFilterBar: document.getElementById('setFilterBar').checked,
         };

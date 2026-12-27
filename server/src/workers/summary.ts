@@ -1,3 +1,4 @@
+import { fileDuoNote } from '../duo/vault.js';
 import { duoHost } from '../session/root.js';
 import { claudeSuggest } from '../claude-cli.js';
 import { getSettings } from '../settings.js';
@@ -13,7 +14,7 @@ export class SummaryWorker implements Worker {
       read: ['~/Documents/CX/Meetings/**', '~/Documents/CXNotesRecordings/recordings/**'],
       write: ['~/Documents/CX/Meetings/**'],
     },
-    subprocess: false,
+    subprocess: duoHost,
     // Generous safety cap (~15 min): jobs run until done or the user cancels.
     maxDurationMs: 900_000,
     maxMemoryMB: 50,
@@ -98,17 +99,19 @@ Be concise but thorough. Focus on substance, not filler.`;
       // the setting on. The artifact below is returned (and persisted with the
       // session) either way. Rolling refreshes never pass `vaultNote`.
       let filePath: string | null = null;
-      let skipped = duoHost ? 'saved in CXMeetings only' : 'auto-save to Documents is off';
-      if (!duoHost && params.vaultNote === true && getSettings().summaryAutoWrite) {
-        const outcome = await fileMeetingNote({
-          sessionId: params.sessionId as string,
-          title,
-          attendees,
-          startedAt: new Date(startedAt ?? Date.now()).getTime(),
-          endedAt: params.endedAt as number,
-          transcript,
-          markdown,
-        });
+      let skipped = 'auto-save to Documents is off';
+      if (params.vaultNote === true && getSettings().summaryAutoWrite) {
+        const outcome = duoHost
+          ? await fileDuoNote(params.sessionId, params.endedAt, markdown)
+          : await fileMeetingNote({
+              sessionId: params.sessionId as string,
+              title,
+              attendees,
+              startedAt: new Date(startedAt ?? Date.now()).getTime(),
+              endedAt: params.endedAt as number,
+              transcript,
+              markdown,
+            });
         if ('filePath' in outcome) filePath = outcome.filePath;
         else skipped = outcome.skipped;
       }

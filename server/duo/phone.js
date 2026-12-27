@@ -171,7 +171,7 @@
       );
       form.insertAdjacentHTML(
         'afterend',
-        '<div class="duo-info">The mini joins muted, saves the meeting and uses Claude for live coaching and notes. Audio is processed locally and never saved.</div>',
+        '<div class="duo-info">The mini joins muted. Claude uses meeting text and selected context for coaching and notes. Prep can use related vault notes. See Settings for automatic filing. Audio stays local and is never saved.</div>',
       );
       el('startActions').insertAdjacentHTML(
         'afterend',

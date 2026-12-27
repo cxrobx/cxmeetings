@@ -1,4 +1,5 @@
 import { duoHost, sessionsRoot, directFileAllowed } from './session/root.js';
+import { vaultReady } from './duo/vault.js';
 import { Router } from 'express';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
@@ -219,8 +220,11 @@ export function createRoutes(ctx: RouteContext): Router {
   // Settings — persisted to ~/.meeting-copilot/settings.json and APPLIED to
   // the live pipeline (previously intelligenceCadence/presentationMode were
   // accepted and silently ignored).
-  router.get('/settings', (_req, res) => {
-    res.json({ settings: getSettings(), shareTranscript: isSharingEnabled() });
+  router.get('/settings', async (_req, res) => {
+    res.json({
+      settings: getSettings(), shareTranscript: isSharingEnabled(),
+      ...(duoHost ? { vaultReady: await vaultReady() } : {}),
+    });
   });
 
   router.post('/settings', (req, res) => {
@@ -233,7 +237,7 @@ export function createRoutes(ctx: RouteContext): Router {
     if (typeof body.suggestionTtlMs === 'number') partial.suggestionTtlMs = body.suggestionTtlMs;
     if (body.monitorDefaults && typeof body.monitorDefaults === 'object') partial.monitorDefaults = body.monitorDefaults;
     if (typeof body.retentionDays === 'number') partial.retentionDays = body.retentionDays;
-    if (!duoHost && typeof body.summaryAutoWrite === 'boolean') partial.summaryAutoWrite = body.summaryAutoWrite;
+    if (typeof body.summaryAutoWrite === 'boolean') partial.summaryAutoWrite = body.summaryAutoWrite;
     if (typeof body.matchVaultAppearance === 'boolean') partial.matchVaultAppearance = body.matchVaultAppearance;
     if (typeof body.showFilterBar === 'boolean') partial.showFilterBar = body.showFilterBar;
 

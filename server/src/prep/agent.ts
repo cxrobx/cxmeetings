@@ -9,6 +9,8 @@
 // or runs long, a tool-less pass over the local records still produces an
 // agenda: the button must never come back empty-handed when there is context.
 
+import { duoHost } from '../session/root.js';
+import { vaultPrep } from '../duo/vault.js';
 import { claudeSuggest } from '../claude-cli.js';
 import { MODEL_CONFIG, EFFORT_CONFIG } from '../model-config.js';
 import { normalizeExtractedItems } from '../intelligence/agenda.js';
@@ -118,6 +120,7 @@ export async function runMeetingPrep(request: PrepRequest, deps: RunPrepDeps = {
   const now = deps.now ?? new Date();
   const suggest = deps.suggest ?? claudeSuggest;
   const ctx = (deps.gather ?? gatherPrepContext)(request);
+  if (duoHost && !deps.gather) ctx.vaultNotes = await vaultPrep(ctx.people);
   const stats = {
     people: ctx.people.length,
     emails: ctx.emails.length,

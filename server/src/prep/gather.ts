@@ -374,7 +374,7 @@ function summaryText(result: string | null): string {
 
 // ─── Vault meeting notes ────────────────────────────────────────────────────
 
-function readVaultNotes(meetingsDir: string, people: PrepPerson[], selfNames: Set<string>): PrepVaultNote[] {
+export function readVaultNotes(meetingsDir: string, people: PrepPerson[], selfNames: Set<string>): PrepVaultNote[] {
   if (people.length === 0 || !existsSync(meetingsDir)) return [];
   // Notes are filed as "<CATEGORY> <Who|Topic> <MM.DD.YY>.md", so the file
   // name alone says who a meeting was with — first names included.

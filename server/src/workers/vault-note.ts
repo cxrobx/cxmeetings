@@ -1,4 +1,5 @@
-import { mkdir, open, readFile, readdir, writeFile } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { mkdir, open, readFile, readdir, lstat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { buildMeetingFilename, parseAttendees } from './filename.js';
@@ -61,7 +62,10 @@ export async function coveredByRecorder(
     if (stamped === undefined || stamped >= endMs) continue;
     let manifest: Record<string, unknown> = {};
     try {
-      manifest = JSON.parse(await readFile(join(root, 'recordings', name, 'manifest.json'), 'utf-8'));
+      const dir = join(root, 'recordings', name);
+      const path = join(dir, 'manifest.json');
+      if (!(await lstat(dir)).isDirectory()) continue;
+      if ((await lstat(path)).isFile()) manifest = JSON.parse(await readFile(path, 'utf-8'));
     } catch {
       // Still recording, or a manifest cut short: the folder name carries the start.
     }
@@ -94,27 +98,39 @@ export function noteBody(sessionId: string, startMs: number, attendees: string |
   return `---\ncopilot_session: ${sessionId}\n---\n\n## Meeting Notes [${longDate(startMs)}]\n\n${participants}${summary}\n`;
 }
 
-async function writtenBySession(path: string, sessionId: string): Promise<boolean> {
-  const head = (await readFile(path, 'utf-8')).slice(0, 200);
-  return head.startsWith('---\n') && head.includes(`\ncopilot_session: ${sessionId}\n`);
-}
-
-/** Never replaces another note. A retry of the same session replaces its own. */
+// Keep the ownership check and any retry on the same open file. A symlink
+// or a file with other hard links is never a target for replacement.
 async function writeWithoutClobbering(dir: string, filename: string, sessionId: string, body: string): Promise<string> {
-  const base = filename.replace(/\.md$/, '');
+  const base = filename.replace(/\.md$/, '').replace(/[\/\\]/g, '-');
   for (let n = 1; n < 100; n++) {
     const path = join(dir, `${base}${n === 1 ? '' : ` ${n}`}.md`);
+    let handle;
     try {
-      const handle = await open(path, 'wx');
-      await handle.writeFile(body, 'utf-8');
-      await handle.close();
-      return path;
+      handle = await open(path, 'wx');
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
     }
-    if (await writtenBySession(path, sessionId)) {
-      await writeFile(path, body, 'utf-8');
+    if (handle) {
+      try {
+        await handle.writeFile(body, 'utf-8');
+        return path;
+      } finally {
+        await handle.close();
+      }
+    }
+    if (!(await lstat(path)).isFile()) continue;
+    const existing = await open(path, constants.O_RDWR | constants.O_NOFOLLOW);
+    try {
+      const info = await existing.stat();
+      if (!info.isFile() || info.nlink !== 1) continue;
+      const head = Buffer.alloc(200);
+      await existing.read(head, 0, head.length, 0);
+      if (!head.toString().startsWith(`---\ncopilot_session: ${sessionId}\n---\n`)) continue;
+      await existing.truncate(0);
+      await existing.writeFile(body, 'utf-8');
       return path;
+    } finally {
+      await existing.close();
     }
   }
   throw new Error(`No free filename for ${base}`);
