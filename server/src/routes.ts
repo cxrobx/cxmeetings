@@ -1,3 +1,4 @@
+import { duoHost, sessionsRoot, directFileAllowed } from './session/root.js';
 import { Router } from 'express';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
@@ -82,7 +83,7 @@ function runPreflightChecks(transcriptionAvailable: boolean | null, providerName
     });
   }
 
-  const sessionsDir = join(homedir(), '.meeting-copilot', 'sessions');
+  const sessionsDir = sessionsRoot();
   let sessionsWritable = false;
   try {
     if (!existsSync(sessionsDir)) {
@@ -232,7 +233,7 @@ export function createRoutes(ctx: RouteContext): Router {
     if (typeof body.suggestionTtlMs === 'number') partial.suggestionTtlMs = body.suggestionTtlMs;
     if (body.monitorDefaults && typeof body.monitorDefaults === 'object') partial.monitorDefaults = body.monitorDefaults;
     if (typeof body.retentionDays === 'number') partial.retentionDays = body.retentionDays;
-    if (typeof body.summaryAutoWrite === 'boolean') partial.summaryAutoWrite = body.summaryAutoWrite;
+    if (!duoHost && typeof body.summaryAutoWrite === 'boolean') partial.summaryAutoWrite = body.summaryAutoWrite;
     if (typeof body.matchVaultAppearance === 'boolean') partial.matchVaultAppearance = body.matchVaultAppearance;
     if (typeof body.showFilterBar === 'boolean') partial.showFilterBar = body.showFilterBar;
 
@@ -249,7 +250,7 @@ export function createRoutes(ctx: RouteContext): Router {
       Object.assign(applied, next);
     }
 
-    if (body.shareTranscript !== undefined) {
+    if (!duoHost && body.shareTranscript !== undefined) {
       setSharingEnabled(!!body.shareTranscript);
       applied.shareTranscript = !!body.shareTranscript;
       console.log(`[Config] Transcript sharing ${body.shareTranscript ? 'enabled' : 'disabled'}`);
@@ -310,7 +311,7 @@ export function createRoutes(ctx: RouteContext): Router {
 
   // Context sources (files + folders)
   const handleGetContextSources = (_req: any, res: any) => {
-    const configs = loadContextConfig();
+    const configs = loadContextConfig().filter(c => directFileAllowed(c.path));
     const items = configs.map((c) => getContextItemInfo(c));
     res.json({ items });
   };
@@ -432,7 +433,7 @@ export function createRoutes(ctx: RouteContext): Router {
   // Session history — list all sessions with manifest data
   router.get('/sessions', (_req, res) => {
     try {
-      const sessionsDir = join(homedir(), '.meeting-copilot', 'sessions');
+      const sessionsDir = sessionsRoot();
       if (!existsSync(sessionsDir)) {
         res.json([]);
         return;
@@ -478,7 +479,7 @@ export function createRoutes(ctx: RouteContext): Router {
       }
       const format = (req.query.format as string) || 'markdown';
 
-      const sessionDir = join(homedir(), '.meeting-copilot', 'sessions', sessionId);
+      const sessionDir = join(sessionsRoot(), sessionId);
       if (!existsSync(sessionDir)) {
         res.status(404).json({ error: 'Session not found' });
         return;
@@ -515,7 +516,7 @@ export function createRoutes(ctx: RouteContext): Router {
         return;
       }
 
-      const sessionDir = join(homedir(), '.meeting-copilot', 'sessions', sessionId);
+      const sessionDir = join(sessionsRoot(), sessionId);
       if (!existsSync(sessionDir)) {
         res.status(404).json({ error: 'Session not found' });
         return;
@@ -547,7 +548,7 @@ export function createRoutes(ctx: RouteContext): Router {
       }
 
       const { store, active } = ctx.getSession();
-      const sessionsDir = join(homedir(), '.meeting-copilot', 'sessions');
+      const sessionsDir = sessionsRoot();
       const deleted: string[] = [];
       const errors: string[] = [];
 

@@ -40,7 +40,7 @@ export async function engine() {
   const close = () => {
     worker.kill();
     coach.cancelAsk();
-    disposeAllWarmSessions();
+    if (process.env.COPILOT_HOST_MODE !== 'duo') disposeAllWarmSessions();
   };
   try {
     if (!(await next()).ready) throw Error('Model not ready');
@@ -64,7 +64,7 @@ export async function engine() {
     close,
     reset() {
       coach.cancelAsk();
-      disposeAllWarmSessions();
+      if (process.env.COPILOT_HOST_MODE !== 'duo') disposeAllWarmSessions();
       coach = new CoachMonitor();
       dedup.reset();
     },

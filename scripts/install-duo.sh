@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Install only the native companion, never the desktop TCP or WebSocket server.
+# Install the Duo gateway. The standalone desktop listener stays private.
 set -eu
 umask 077
 cd "${0:A:h:h}"
@@ -13,7 +13,7 @@ plist="$HOME/Library/LaunchAgents/$label.plist"
 target="gui/$(id -u)"
 ts=/Applications/Tailscale.app/Contents/MacOS/Tailscale
 port=17895
-[[ -f server/dist/session/store.js && -x "$node" ]] || { echo 'Build the server first.' >&2; exit 1; }
+[[ -f server/dist/index.js && -f server/dist/session/root.js && -x "$node" ]] || { echo 'Build the server first.' >&2; exit 1; }
 # Do not replace an unrelated Serve route or interrupt a call.
 "$ts" serve status --json | "$node" -e '
 const state=JSON.parse(require("fs").readFileSync(0,"utf8"));

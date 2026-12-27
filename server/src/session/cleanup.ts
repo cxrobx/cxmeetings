@@ -1,3 +1,4 @@
+import { sessionsRoot } from '../session/root.js';
 import { readdirSync, statSync, rmSync, existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
@@ -8,7 +9,7 @@ const DEFAULT_MAX_AGE_DAYS = 90;
 export function cleanupOldSessions(
   maxAgeDays: number = DEFAULT_MAX_AGE_DAYS,
 ): { deleted: string[]; errors: string[] } {
-  const sessionsDir = join(homedir(), '.meeting-copilot', 'sessions');
+  const sessionsDir = sessionsRoot();
   const deleted: string[] = [];
   const errors: string[] = [];
 

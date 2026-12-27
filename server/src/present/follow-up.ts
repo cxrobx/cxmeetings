@@ -1,6 +1,6 @@
+import { sessionsRoot } from '../session/root.js';
 import { mailAction } from './mail.js';
 import { Router } from 'express';
-import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { existsSync } from 'node:fs';
 import { board, changeBoard, pin, type Edits } from '../session/follow-up.js';
@@ -37,7 +37,7 @@ export function followUpRouter(chat?: ChatService) {
     res.set('Cache-Control', 'no-store');
     const sessionId = req.query.session;
     if (!isSessionId(sessionId)) return void res.sendStatus(400);
-    const dir = join(homedir(), '.meeting-copilot', 'sessions', sessionId);
+    const dir = join(sessionsRoot(), sessionId);
     if (!existsSync(join(dir, 'session.db'))) return void res.sendStatus(404);
     const op = req.params.op,
       b = req.body ?? {};

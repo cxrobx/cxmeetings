@@ -1,6 +1,6 @@
+import { sessionsRoot } from '../session/root.js';
 import { execFile } from 'node:child_process';
 import { existsSync, statSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
 import { snapshotKind, type StagedTab, type StagedTabSnapshotKind } from '../prep/staged.js';
 import { buildKitPage, escapeHtml } from './view-page.js';
@@ -29,7 +29,7 @@ export interface EvidenceTabView {
 }
 
 export function sessionDirFor(sessionId: string): string {
-  return join(homedir(), '.meeting-copilot', 'sessions', sessionId);
+  return join(sessionsRoot(), sessionId);
 }
 
 /** The file behind a tab, if it is still there and still a snapshot. */

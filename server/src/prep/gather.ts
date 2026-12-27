@@ -1,3 +1,4 @@
+import { sessionsRoot, duoHost } from '../session/root.js';
 // Meeting prep, step 1: everything the user's own records already say about a
 // meeting — the invite, email threads with the other attendees, past Meeting
 // Copilot sessions with them, and vault meeting notes that name them.
@@ -111,8 +112,8 @@ export function gatherPrepContext(request: PrepRequest, opts: GatherOptions = {}
     request,
     people: withEmails,
     emails,
-    pastMeetings: readPastMeetings(opts.sessionsDir ?? join(homedir(), '.meeting-copilot', 'sessions'), withEmails, selfNames),
-    vaultNotes: readVaultNotes(opts.meetingsDir ?? join(homedir(), 'Documents', 'CX', 'Meetings'), withEmails, selfNames),
+    pastMeetings: readPastMeetings(opts.sessionsDir ?? sessionsRoot(), withEmails, selfNames),
+    vaultNotes: duoHost ? [] : readVaultNotes(opts.meetingsDir ?? join(homedir(), 'Documents', 'CX', 'Meetings'), withEmails, selfNames),
   };
 }
 

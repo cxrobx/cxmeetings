@@ -605,6 +605,10 @@ window.createFollowUp = function createFollowUp({ jump, attach, draft, toast }) 
     }
     async function perform(op) {
       if (busy) return;
+      if (op === 'mail-open' && window.cxDuo && receipt) {
+        if (!(await window.cxDuo.openDraft(receipt.id))) toast('Check Drafts in CXMail.');
+        return;
+      }
       const session = key;
       const checked = op === 'mail-save' && !!board.mailPending;
       if (

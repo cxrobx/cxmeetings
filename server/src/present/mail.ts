@@ -9,10 +9,10 @@ export async function mailAction(req: Request, res: Response, dir: string) {
   const body = req.body ?? {};
   const fail = (status: number, error: string) => res.status(status).json({ error });
   const host = req.get('host') || '';
-  if (
+  if (res.locals?.duoDashboard !== true && (
     !/^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/.test(host) ||
     (req.get('origin') && req.get('origin') !== 'http://' + host)
-  )
+  ))
     return fail(403, 'Open the local dashboard.');
 
   if (op === 'mail-accounts') return res.json({ accounts: mailAccounts() });

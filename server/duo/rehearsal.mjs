@@ -21,6 +21,7 @@ export function rehearsal({
   account,
   container,
   duration = 120000,
+  onLive,
   onLine,
   onEnd,
   onClear,
@@ -115,6 +116,9 @@ export function rehearsal({
         message = warnings[state] || 'The mini did not join. Try again from inside the call.';
         return;
       }
+      signal.throwIfAborted();
+      await onLive?.();
+      signal.throwIfAborted();
       view.phase = 'live';
       view.startedAt = Date.now();
       view.ends = view.startedAt + duration;
@@ -137,7 +141,9 @@ export function rehearsal({
         if (sample.clip) {
           let result;
           try {
+            const before = Date.now();
             result = await engine.process(sample.clip);
+            view.latency = Date.now() - before;
             current.badClips = 0;
           } catch {
             view.dropped++;
@@ -189,7 +195,7 @@ export function rehearsal({
       view.message = message;
       view.endedAt = Date.now();
       view.paused = false;
-      onEnd?.(view);
+      await onEnd?.(view);
 
       erase = setTimeout(clearResult, 300000);
       erase.unref();

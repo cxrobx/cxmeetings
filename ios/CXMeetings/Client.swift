@@ -136,7 +136,14 @@ protocol Transport {
 }
 
 struct Mini: Transport {
-  static let base = URL(string: "https://mini.example.ts.net:17895/v1/")!
+  nonisolated static var base: URL {
+    #if DEBUG && targetEnvironment(simulator)
+      if CommandLine.arguments.contains("--desktop-test") {
+        return URL(string: "http://127.0.0.1:17897/v1/")!
+      }
+    #endif
+    return URL(string: "https://mini.example.ts.net:17895/v1/")!
+  }
   private let session: URLSession = {
     let config = URLSessionConfiguration.ephemeral
     config.httpCookieStorage = nil

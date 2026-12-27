@@ -29,20 +29,49 @@ struct Spread: Equatable, Encodable {
     return Store(api: Mini())
   }()
   @Environment(\.scenePhase) var scene
+  @State private var simple = false
+  private var fixture: Bool {
+    #if DEBUG && targetEnvironment(simulator)
+      return CommandLine.arguments.contains("--fixtures") || NSClassFromString("XCTestCase") != nil
+    #else
+      return false
+    #endif
+  }
   var body: some Scene {
     WindowGroup {
-      Root(store: store)
-        .preferredColorScheme(store.light ? .light : .dark)
-        .task(id: scene) {
-          guard scene == .active else { return }
-          await store.refresh(library: true)
-          await store.loadAppearance()
-          while !Task.isCancelled {
-            try? await Task.sleep(for: .seconds(store.active == nil ? 8 : 1))
-            guard !Task.isCancelled else { return }
-            await store.refresh()
+      Group {
+        if simple || fixture || store.active != nil {
+          VStack(spacing: 0) {
+            if !fixture && store.active == nil {
+              Button("Back to desktop workspace", systemImage: "chevron.left") { simple = false }
+                .font(.subheadline).padding(.vertical, 6)
+            }
+            Root(store: store)
           }
+        } else {
+          DesktopWorkspace(simple: $simple)
         }
+      }
+      .preferredColorScheme(store.light ? .light : .dark)
+      .task(id: "\(scene)-\(simple)") {
+        guard scene == .active else { return }
+        #if DEBUG && targetEnvironment(simulator)
+          if CommandLine.arguments.contains("--desktop-test") { return }
+        #endif
+        if !simple && !fixture {
+          await store.refresh()
+          guard store.active != nil else { return }
+          simple = true
+          return
+        }
+        await store.refresh(library: true)
+        await store.loadAppearance()
+        while !Task.isCancelled {
+          try? await Task.sleep(for: .seconds(store.active == nil ? 8 : 1))
+          guard !Task.isCancelled else { return }
+          await store.refresh()
+        }
+      }
     }
   }
 }

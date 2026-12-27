@@ -1,12 +1,12 @@
+import { sessionsRoot } from '../session/root.js';
 import { mkdirSync, existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { homedir } from 'node:os';
 import Database from 'better-sqlite3';
 import { v4 as uuidv4 } from 'uuid';
 import type { TranscriptSegment } from '../transcription/types.js';
 import { CHAT_TABLE_SQL } from '../chat/store.js';
 
-const BASE_DIR = join(homedir(), '.meeting-copilot', 'sessions');
+const BASE_DIR = sessionsRoot();
 
 export interface SessionRecord {
   id: string;
@@ -524,7 +524,7 @@ export class SessionStore {
       startedAt: session?.startedAt ? new Date(session.startedAt).toISOString() : null,
       endedAt: session?.endedAt ? new Date(session.endedAt).toISOString() : null,
       state: session?.state ?? 'unknown',
-      transcriptionSource: 'whisper-local',
+      transcriptionSource: this.getTranscript().some(r => r.label === '[Mixed]') ? 'parakeet-meet' : 'whisper-local',
       transcriptSegments: this.getTranscript().length,
       actions: actions.map((a) => ({
         id: a.id,

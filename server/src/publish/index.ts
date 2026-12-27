@@ -1,3 +1,4 @@
+import { sessionsRoot } from '../session/root.js';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -60,7 +61,7 @@ function root(): string {
 }
 
 function sessionDir(sessionId: string): string {
-  return join(root(), 'sessions', sessionId);
+  return join(sessionsRoot(), sessionId);
 }
 
 export function readPublished(sessionId: string): Record<string, PublishRecord> {

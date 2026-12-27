@@ -39,3 +39,16 @@ final class ClientTests: XCTestCase {
     XCTAssertEqual(Spread.resolve(size: CGSize(width: 910, height: 660), fold: nil)?.left, 260)
   }
 }
+
+final class DesktopTests: XCTestCase {
+  func testDashboardBoundary() throws {
+    let root = DashboardOrigin.root
+    XCTAssertTrue(DashboardOrigin.matches(root.appending(path: "present")))
+    XCTAssertFalse(DashboardOrigin.matches(try XCTUnwrap(URL(string: "https://meet.google.com/"))))
+    XCTAssertFalse(
+      DashboardOrigin.matches(try XCTUnwrap(URL(string: "http://localhost:17890/present"))))
+    XCTAssertTrue(DashboardOrigin.reader(root.appending(path: "present/action/abc-123/view")))
+    XCTAssertFalse(DashboardOrigin.reader(root.appending(path: "present/action/abc-123/publish")))
+    XCTAssertFalse(DashboardOrigin.reader(root.appending(path: "present/evidence/3/file")))
+  }
+}

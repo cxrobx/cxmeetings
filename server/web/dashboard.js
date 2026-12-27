@@ -1182,7 +1182,7 @@
   function updateStats() {
     document.getElementById('statSegments').textContent = segments.length;
     document.getElementById('statWords').textContent = totalWords;
-    document.getElementById('statYou').textContent = micWords;
+    document.getElementById('statYou').textContent = segments.some(function(s) { return s.label === '[Mixed]'; }) ? '—' : micWords;
     document.getElementById('statMeeting').textContent = meetingWords;
     var elapsed = sessionStartTime ? (Date.now() - sessionStartTime) / 60000 : 1;
     var pace = elapsed > 0.5 ? Math.round(totalWords / elapsed) : 0;
@@ -1540,6 +1540,7 @@
       renderPrepBrief();
     }
     appliedMeeting = m;
+    if (window.cxDuo) window.cxDuo.invite(m.meetLink);
 
     var titleInput = document.getElementById('startTitle');
     if (titleInput) titleInput.value = m.title;
@@ -1625,6 +1626,7 @@
       attendees: prep.attendees.filter(function(a) { return a.email; }), accounts: [],
     };
     appliedMeetingUid = prep.eventUid || null;
+    if (window.cxDuo) window.cxDuo.invite(appliedMeeting.meetLink);
 
     var title = document.getElementById('startTitle');
     if (title) title.value = prep.title;
@@ -1933,6 +1935,7 @@
       '<span class="sessions-link" onclick="showSessionHistory()">View Past Sessions</span>' +
     '</div></div>';
 
+    if (window.cxDuo) window.cxDuo.setup();
     // Populate context list and agenda editor after DOM is built
     renderContextList();
     renderAgendaEditor();
@@ -2383,6 +2386,7 @@
 
   window.toggleSession = function() {
     if (sessionState === 'live' || sessionState === 'degraded') {
+      if (window.cxDuo) { window.cxDuo.stop(); return; }
       if (hasNativeBridge()) {
         // The app answers { ok, reason, message } once it has tried to reach
         // the server. Nothing flips until it says ok.
@@ -2454,6 +2458,19 @@
       brief: shownBrief || undefined,
       sources: prepResult && prepResult.sources ? prepResult.sources : undefined,
     } : null;
+    if (window.cxDuo) {
+      // Admission can take longer than iOS keeps this page running. Deliver
+      // the complete form in one request and leave it intact on cancellation.
+      window.cxDuo.start({
+        title: title, agenda: agenda, attendees: attendees, projectNames: selectedProjects,
+        contextPaths: Array.from(document.querySelectorAll('.ctx-cb:checked'), function(cb) { return cb.value; }),
+        goals: pendingGoals, endsAt: pendingEndsAt, prep: pendingPrep, consent: consentOk
+      });
+      pendingGoals = '';
+      pendingEndsAt = null;
+      pendingPrep = null;
+      return;
+    }
     if (appliedPrep) {
       var startedPrepId = appliedPrep.id;
       stagedPreps = stagedPreps.filter(function(p) { return p.id !== startedPrepId; });
@@ -6143,9 +6160,11 @@
         '<div class="settings-field"><label>Live assistance on by default</label>' +
           '<label class="settings-check"><input type="checkbox" id="setCoach"' + (s.monitorDefaults && s.monitorDefaults.coach ? ' checked' : '') + '> Recovery coach (recommended)</label>' +
           '<label class="settings-check" style="margin-top:4px"><input type="checkbox" id="setFactcheck"' + (s.monitorDefaults && s.monitorDefaults.factcheck ? ' checked' : '') + '> Fact-check (extra cost while on)</label></div>' +
-        '<div class="settings-field"><label>Summaries</label>' +
+        (window.cxDuo ?
+          '<div class="settings-field"><label>Summaries</label><div class="settings-hint">Saved with the meeting. Vault access is off on the mini.</div></div>' :
+          '<div class="settings-field"><label>Summaries</label>' +
           '<label class="settings-check"><input type="checkbox" id="setAutoWrite"' + (s.summaryAutoWrite ? ' checked' : '') + '> Save a note to ~/Documents/CX/Meetings after a call</label>' +
-          '<div class="settings-hint">Skipped when CXNotes recorded the same call, because it files its own note. Never replaces an existing note.</div></div>' +
+          '<div class="settings-hint">Skipped when CXNotes recorded the same call, because it files its own note. Never replaces an existing note.</div></div>') +
         '<div class="settings-field"><label>Appearance</label>' +
           '<label class="settings-check"><input type="checkbox" id="setVaultLook"' + (s.matchVaultAppearance ? ' checked' : '') + '> Match vault appearance (the Obsidian theme, via Onyx)</label>' +
           '<div class="settings-hint">Wears the palette Onyx derives from your vault\u2019s theme. Off, or with Onyx not running and nothing cached, the dashboard uses its own light/dark themes.</div></div>' +
@@ -6174,7 +6193,7 @@
             coach: document.getElementById('setCoach').checked,
             factcheck: document.getElementById('setFactcheck').checked,
           },
-          summaryAutoWrite: document.getElementById('setAutoWrite').checked,
+          summaryAutoWrite: window.cxDuo ? undefined : document.getElementById('setAutoWrite').checked,
           matchVaultAppearance: document.getElementById('setVaultLook').checked,
           showFilterBar: document.getElementById('setFilterBar').checked,
         };
@@ -6504,11 +6523,16 @@
       .catch(function() {});
   }
 
+  if (window.cxDuo) document.addEventListener('visibilitychange', function() {
+    if (!document.hidden) { wsRetries = 0; connectWS(); }
+  });
+
   function connectWS() {
     if (isReplay) return;
+    if (window.cxDuo && ws && ws.readyState < 2) return;
 
     var port = window.location.port || '17890';
-    ws = new WebSocket('ws://localhost:' + port);
+    ws = new WebSocket(window.cxDuo ? window.cxDuo.socket : 'ws://localhost:' + port);
 
     // The first socket message is the authoritative snapshot. Starting a
     // separate health request can restore a stale meeting during navigation.

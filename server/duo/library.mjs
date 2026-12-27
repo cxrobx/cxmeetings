@@ -106,7 +106,7 @@ export function library(desktop, mobile) {
   }
   return {
     list() {
-      return [desktop, mobile]
+      return [mobile, desktop]
         .flatMap((root) =>
           existsSync(root)
             ? readdirSync(root)
@@ -114,6 +114,7 @@ export function library(desktop, mobile) {
                 .filter((x) => x?.count)
             : [],
         )
+        .filter((item, i, all) => all.findIndex(x => x.id === item.id) === i)
         .sort((a, b) => b.startedAt - a.startedAt);
     },
     get(id) {

@@ -109,4 +109,61 @@ final class MeetingTests: XCTestCase {
     XCTAssertTrue(app.buttons["View Past Sessions"].firstMatch.waitForExistence(timeout: 4))
     take("Open setup")
   }
+
+  @MainActor func testDesktopWorkspace() throws {
+    let app = XCUIApplication()
+    app.launchArguments = ["--desktop-test"]
+    app.launch()
+    let past = visible(app, "View Past Sessions")
+    XCTAssertTrue(past.waitForExistence(timeout: 14))
+    XCTAssertTrue(app.buttons["Open Meet"].firstMatch.exists)
+    take("Desktop setup on outside display")
+    past.tap()
+    let row = visible(app, "Launch planning")
+    XCTAssertTrue(row.waitForExistence(timeout: 6))
+    row.tap()
+    let transcript = visible(app, "blue bicycle")
+    XCTAssertTrue(transcript.waitForExistence(timeout: 8))
+    try openDuo(.flat)
+    defer { try? closeDuo() }
+    XCTAssertTrue(visible(app, "Chat").waitForExistence(timeout: 6))
+    XCTAssertTrue(transcript.exists)
+    take("Desktop replay on inside display")
+    visible(app, "Chat").tap()
+    XCTAssertTrue(
+      visible(app, "About this past meeting").waitForExistence(timeout: 4)
+        || app.textViews.firstMatch.exists)
+  }
+
+  @MainActor func testWorkspaceLive() throws {
+    try openDuo(.flat)
+    defer { try? closeDuo() }
+    let app = XCUIApplication()
+    app.launchArguments = ["--desktop-test"]
+    app.launch()
+    let link = visible(app, "Meet link or code")
+    XCTAssertTrue(link.waitForExistence(timeout: 12))
+    link.tap()
+    link.typeText("abc-defg-hij\n")
+    let consent = visible(app, "informed participants")
+    for _ in 0..<5 where !consent.isHittable { app.webViews.firstMatch.swipeUp() }
+    consent.tap()
+    let start = app.buttons["Start Session"].firstMatch
+    if !start.isHittable { app.webViews.firstMatch.swipeUp() }
+    start.tap()
+    let approve = app.buttons["Participants informed — Start"].firstMatch
+    XCTAssertTrue(approve.waitForExistence(timeout: 5))
+    approve.tap()
+    XCTAssertTrue(app.buttons["Pause"].firstMatch.waitForExistence(timeout: 8))
+    XCTAssertTrue(app.buttons["Research"].firstMatch.exists)
+    XCTAssertTrue(visible(app, "Blue bicycle").waitForExistence(timeout: 4))
+    take("Desktop live on inside display")
+    app.buttons["Pause"].firstMatch.tap()
+    XCTAssertTrue(app.buttons["Resume"].firstMatch.waitForExistence(timeout: 5))
+    app.buttons["Resume"].firstMatch.tap()
+    app.buttons["Stop"].firstMatch.tap()
+    XCTAssertTrue(app.buttons["Stop and leave"].firstMatch.waitForExistence(timeout: 5))
+    app.buttons["Stop and leave"].firstMatch.tap()
+    XCTAssertTrue(visible(app, "Session Replay").waitForExistence(timeout: 8))
+  }
 }

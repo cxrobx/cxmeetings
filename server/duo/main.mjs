@@ -2,6 +2,9 @@ import { execFileSync } from 'node:child_process';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 process.umask(0o077);
+process.env.COPILOT_HOST_MODE = 'duo';
+process.env.COPILOT_ALLOW_CLOUD_AUDIO = 'false';
+process.env.SHARE_TRANSCRIPT = 'false';
 process.env.COPILOT_DISABLE_PAID_API = '1';
 process.env.COPILOT_LIVE_LLM_MODE = 'cli';
 process.env.COPILOT_LOG_FILE = '/dev/null';
@@ -65,12 +68,39 @@ const live = sessions({
   library: archive,
   advise,
 });
-const web = api({ owner, devices, account, host, library: archive, sessions: live });
+const { desktopForDuo } = await import('../dist/index.js');
+const { meeting } = await import('./meeting.mjs');
+const { dashboard } = await import('./dashboard.mjs');
+const { archiveSync } = await import('./archive.mjs');
+const sync = archiveSync(base);
+await sync.pull();
+const desktop = desktopForDuo();
+const meet = meeting({
+  desktop,
+  sync,
+  zen,
+  engine: { process: (clip) => speech.process(clip) },
+  account,
+  container,
+});
+const workspace = dashboard({ desktop, meet, host, sync });
+const web = api({
+  owner,
+  devices,
+  account,
+  host,
+  library: archive,
+  sessions: live,
+  dashboard: workspace,
+});
 web.listen(port, '127.0.0.1', () => console.log('CXMeetings Duo listening'));
 async function stop() {
   web.close();
   web.closeAllConnections();
-  await live.stop();
+  workspace.close();
+  await Promise.all([live.stop(), meet.shutdown()]);
+  sync.close();
+  desktop.close();
   process.exit();
 }
 process.once('SIGINT', stop);

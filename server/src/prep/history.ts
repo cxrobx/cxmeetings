@@ -1,3 +1,4 @@
+import { sessionsRoot, duoHost } from '../session/root.js';
 import Database from 'better-sqlite3';
 import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
@@ -85,7 +86,7 @@ export async function history(meeting: Meeting, topics: string[], home = homedir
   const exported = new Set<string>();
   const recent = topics.slice(-12);
   const rank = (s: string) => Math.max(0, ...recent.map((t) => overlap(s, t)));
-  for (const name of (await listing(recordings)).filter((n) => /^[\d_-]+_session$/.test(n)).slice(0, 120)) {
+  for (const name of (duoHost ? [] : await listing(recordings)).filter((n) => /^[\d_-]+_session$/.test(n)).slice(0, 120)) {
     if (recorded.length >= 20) break;
     try {
       const m = JSON.parse(await small(join(recordings, name, 'manifest.json'), 3_000_000));
@@ -122,7 +123,7 @@ export async function history(meeting: Meeting, topics: string[], home = homedir
   // Never interpret a previous mention as proof an issue is still open.
   recorded.sort((a, b) => rank(b.quote) - rank(a.quote));
   out.push(...recorded.slice(0, 5));
-  const sessions = join(home, '.meeting-copilot', 'sessions');
+  const sessions = sessionsRoot(home);
   const previous: (Reference & { at: number })[] = [];
   const linked = new Map<string, Reference>();
   for (const id of (await listing(sessions)).filter(isSessionId).slice(0, 100)) {
@@ -180,7 +181,7 @@ export async function history(meeting: Meeting, topics: string[], home = homedir
       if (st && st.mtimeMs < meeting.startedAt) noteFiles.push({ path, file, at: st.mtimeMs });
     }
   }
-  await scan(notes, 2);
+  if (!duoHost) await scan(notes, 2);
   let used = 0;
   for (const { path, file, at } of noteFiles.sort((a, b) => b.at - a.at).slice(0, 24)) {
     const body = await small(path);

@@ -1,0 +1,217 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { WebSocket } from 'ws';
+
+test('verified admission feeds the actual engine and archives the desktop session once', async (t) => {
+  const home = mkdtempSync(join(tmpdir(), 'cxmeet-engine-'));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const base = join(home, '.meeting-copilot');
+  mkdirSync(base);
+  Object.assign(process.env, {
+    HOME: home,
+    COPILOT_SETTINGS_DIR: base,
+    COPILOT_HOST_MODE: 'duo',
+    SHARE_TRANSCRIPT: 'false',
+    COPILOT_DISABLE_PAID_API: '1',
+    COPILOT_E2E_FAKE_CHAT: '1',
+    COPILOT_CLOUD_TRANSCRIPTION: 'off',
+    COPILOT_LOG_FILE: '/dev/null',
+    ONYX_URL: 'http://127.0.0.1:1',
+  });
+  writeFileSync(
+    join(base, 'settings.json'),
+    JSON.stringify({
+      version: 1,
+      monitorDefaults: { coach: false, factcheck: false },
+      matchVaultAppearance: false,
+      summaryAutoWrite: false,
+    }),
+  );
+  const { desktopForDuo } = await import('../dist/index.js');
+  const { api } = await import('./service.mjs');
+  const { meeting } = await import('./meeting.mjs');
+  const { dashboard } = await import('./dashboard.mjs');
+  const { SummaryWorker } = await import('../dist/workers/summary.js');
+  const { ReviewWorker } = await import('../dist/workers/review.js');
+  const { AgendaTracker } = await import('../dist/intelligence/agenda.js');
+  t.mock.method(AgendaTracker.prototype, 'evaluateNow', async () => {});
+  const desktop = desktopForDuo();
+  const done = [];
+  for (const type of [SummaryWorker, ReviewWorker]) {
+    t.mock.method(type.prototype, 'execute', async function (params) {
+      done.push({ name: this.name, params });
+      return {
+        success: true,
+        summary: 'Fixture',
+        data: {},
+        artifacts: [{ type: 'markdown', content: 'Test notes' }],
+      };
+    });
+  }
+  const host = 'mini.test:17895',
+    account = 'duo@example.invalid';
+  let callbacks, state, ended;
+  const synced = [];
+  const meet = meeting({
+    desktop,
+    account,
+    sync: { saved: (id) => synced.push(id) },
+    capture: (opts) => {
+      callbacks = opts;
+      state = { phase: 'joining', lines: [], times: [] };
+      return {
+        state,
+        start: () => true,
+        pause: (flag) => {
+          state.paused = flag;
+          return true;
+        },
+        stop() {
+          state.phase = 'ended';
+          ended = opts.onEnd(state);
+          return ended;
+        },
+      };
+    },
+  });
+  const gateway = dashboard({ desktop, meet, host });
+  const web = api({
+    owner: 'owner',
+    devices: new Set(['device']),
+    account,
+    host,
+    dashboard: gateway,
+    sessions: { snapshot: () => ({ phase: 'idle' }) },
+  });
+  web.listen(0, '127.0.0.1');
+  await once(web, 'listening');
+  const addr = '127.0.0.1:' + web.address().port;
+  const { request } = await import('node:http');
+  const peer = { host, 'tailscale-user-login': 'owner', 'x-forwarded-for': 'device' };
+  const same = {
+    ...peer,
+    origin: 'https://' + host,
+    'sec-fetch-site': 'same-origin',
+    'x-cxmeetings': 'dashboard',
+  };
+  const native = { ...peer, 'x-cxmeetings': 'ios-v1' };
+  function send(path, headers, body) {
+    return new Promise((resolve, reject) => {
+      const r = request(
+        'http://' + addr + path,
+        { method: body ? 'POST' : 'GET', headers: { ...headers, 'content-type': 'application/json' } },
+        (res) => {
+          let data = '';
+          res.on('data', (d) => {
+            data += d;
+          });
+          res.on('end', () => resolve({ code: res.statusCode, data }));
+        },
+      );
+      r.on('error', reject);
+      r.end(body ? JSON.stringify(body) : undefined);
+    });
+  }
+  t.after(() => {
+    gateway.close();
+    desktop.close();
+    web.closeAllConnections();
+    web.close();
+  });
+  assert.equal((await send('/present', peer)).code, 403);
+  assert.equal((await send('/present', { ...same, origin: 'https://example.com' })).code, 403);
+  assert.equal((await send('/present', { ...same, 'x-forwarded-for': 'another' })).code, 403);
+  assert.equal((await send('/debug', same)).code, 403);
+  assert.equal((await send('/transcribe', same, {})).code, 403);
+  assert.equal((await send('/context-sources/add', same, {})).code, 403);
+  assert.equal((await send('/present/chat', { ...same, origin: 'null' }, {})).code, 403);
+  assert.equal((await send('/settings', { ...same, 'x-cxmeetings': '' }, {})).code, 403);
+  const page = await send('/present', { ...peer, 'x-cxmeetings': 'ios-desktop' });
+  assert.match(page.data, /window.cxDuo =/);
+  assert.match(page.data, /window.startSession =/);
+  const start = {
+    code: 'abc-defg-hij',
+    informed: true,
+    desktop: true,
+    minutes: 2,
+    title: 'Planning',
+    goals: 'Pick a week',
+  };
+  for (const extra of [
+    { code: 'wrong' },
+    { desktop: false },
+    { informed: false },
+    { contextPaths: ['/unspecified'] },
+  ])
+    assert.equal((await send('/v1/desktop/start', native, { ...start, ...extra })).code, 409);
+  assert.equal((await send('/v1/desktop/start', same, start)).code, 403);
+  assert.equal((await send('/v1/desktop/start', native, start)).code, 200);
+  assert.equal((await send('/v1/desktop/start', native, start)).code, 409);
+  assert.equal(desktop.active, false);
+  assert.equal(meet.allow({ type: 'session.start' }), false);
+  assert.equal(meet.allow({ type: 'audio_chunk' }), false);
+  for (const actionType of [
+    'research',
+    'fast-research',
+    'codegen',
+    'analysis',
+    'mockup',
+    'summary',
+    'review',
+  ])
+    assert.equal(meet.allow({ type: 'action.trigger', actionType }), true);
+  const ws = new WebSocket('ws://' + addr + '/duo/live', { headers: same });
+  const events = [];
+  ws.on('message', (data) => events.push(JSON.parse(data)));
+  await once(ws, 'open');
+  await callbacks.onLive();
+  state.phase = 'live';
+  const id = desktop.id;
+  function say(s) {
+    state.lines.push(s);
+    state.times.push(Date.now());
+    callbacks.onLine(state);
+  }
+  say('Blue bicycle.');
+  assert.equal(meet.allow({ type: 'session.pause' }), true);
+  await desktop.send({ type: 'session.pause' });
+  say('Do not save');
+  assert.equal(meet.allow({ type: 'session.resume' }), true);
+  await desktop.send({ type: 'session.resume' });
+  say('Next Friday.');
+  const status = JSON.parse((await send('/duo/status', same)).data);
+  assert.equal(status.sessionId, id);
+  assert.equal((await send('/v1/desktop/stop', native, { id: 'wrong' })).code, 409);
+  assert.equal((await send('/v1/desktop/stop', native, { id: status.id })).code, 200);
+  await ended;
+  assert.equal(desktop.active, false);
+  assert.deepEqual(synced, [id]);
+  assert.deepEqual(done.map((d) => d.name).sort(), ['review', 'summary']);
+  assert.equal(done.find((d) => d.name === 'review').params.mixed, true);
+  assert.equal(done.find((d) => d.name === 'review').params.goals, start.goals);
+  const segments = JSON.parse((await send('/present/transcript?session=' + id, same)).data).segments;
+  assert.deepEqual(
+    segments.filter((s) => s.source !== 'system').map((s) => s.text),
+    ['Blue bicycle.', 'Next Friday.'],
+  );
+  assert.deepEqual(
+    events.filter((m) => m.type === 'session.state').map((m) => m.state),
+    ['idle', 'live', 'ending', 'archived'],
+  );
+  assert.deepEqual(
+    readdirSync(base).filter((d) => d === 'sessions'),
+    [],
+  );
+  const cards = JSON.parse((await send('/present/actions?session=' + id, same)).data);
+  assert.equal(cards.actions.length, 2);
+  const draft = await send('/present/follow-up/mail-accounts?session=' + id, same, {});
+  assert.equal(draft.code, 200);
+  assert.ok(JSON.parse(draft.data).accounts.length);
+  await send('/present/chat?session=' + id, same, { text: 'What day?' });
+  assert.match((await send('/present/chat?session=' + id, same)).data, /Fake answer/);
+  ws.close();
+});

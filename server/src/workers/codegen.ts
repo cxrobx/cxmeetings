@@ -1,3 +1,4 @@
+import { duoHost } from '../session/root.js';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { execFile } from 'node:child_process';
@@ -122,6 +123,16 @@ Important:
           path: `generated.${ext}`,
           content: text.trim(),
         });
+      }
+
+      // Mobile users read and copy generated code from the card. Keep it in
+      // the meeting instead of creating a second project on the mini.
+      if (duoHost) {
+        return {
+          success: true, data: { task, files },
+          summary: `Generated ${files.length} file(s) in this meeting`,
+          artifacts: files.map(file => ({ type: 'code' as const, content: file.content, title: file.path })),
+        };
       }
 
       // Write files to disk

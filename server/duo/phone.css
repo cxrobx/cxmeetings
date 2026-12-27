@@ -1,0 +1,288 @@
+html {
+  -webkit-text-size-adjust: 100%;
+}
+body {
+  height: 100dvh;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+body > :not(.layout) {
+  flex-shrink: 0;
+}
+body .layout {
+  height: auto !important;
+  min-height: 0;
+  flex: 1;
+  grid-template-rows: minmax(0, 1fr);
+}
+body .layout.three-col {
+  grid-template-columns: var(--left, 260px) minmax(0, 1fr);
+  gap: var(--gap, 0px);
+  grid-template-rows: minmax(0, 1fr);
+}
+.layout.three-col .transcript-col {
+  border-right: 1px solid var(--gb-surface2);
+  border-bottom: none;
+}
+#duoTabs {
+  display: none;
+}
+body:has(.layout.three-col) #duoTabs {
+  display: flex;
+  justify-content: flex-end;
+  padding: 2px 10px;
+  border-bottom: 1px solid var(--gb-surface2);
+  gap: 5px;
+}
+#duoTabs button {
+  padding: 7px 12px;
+  font: 600 12px var(--font-sans);
+  color: var(--gb-subtext0);
+  border-radius: 7px;
+  background: transparent;
+  border: 0;
+}
+#duoTabs button[aria-pressed='true'] {
+  background: var(--gb-surface1);
+  color: var(--gb-text);
+}
+body[data-panel='outline'] .three-col #toc {
+  display: flex;
+  min-height: 0;
+  padding: 16px;
+}
+body[data-panel='outline'] .three-col #mainCol {
+  display: none;
+}
+#duoCapture:not([hidden]) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 5px 12px;
+  font-size: 12px;
+  background: var(--gb-mantle);
+  border-bottom: 1px solid var(--gb-surface2);
+}
+#duoCapture [hidden] {
+  display: none;
+}
+#duoCapture button {
+  flex-shrink: 0;
+}
+.duo-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+}
+#duoSetup {
+  margin-bottom: 12px;
+}
+#duoRoom {
+  min-width: 0;
+  margin: 0;
+}
+#duoLimit {
+  padding: 6px;
+  border: 1px solid var(--gb-surface2);
+  border-radius: 6px;
+  background: var(--gb-base);
+  color: var(--gb-text);
+}
+#duoAccount,
+.duo-info,
+#duoSync {
+  color: var(--gb-subtext0);
+  font-size: 12px;
+}
+#duoSetup .duo-row + .duo-row {
+  margin-top: 7px;
+}
+#duoSimple {
+  margin: 12px 0 4px;
+}
+.idle-card .sessions-link {
+  display: inline-block;
+  margin-top: 0;
+  font-size: 14px;
+}
+.idle-card {
+  padding: 22px 26px;
+}
+.idle-card p {
+  margin-bottom: 12px;
+}
+.header {
+  padding: 6px 12px;
+  gap: 8px;
+}
+.header-right {
+  gap: 6px;
+}
+.main {
+  padding: 12px 16px;
+}
+.main .quick-actions.qa-compact {
+  flex-wrap: wrap;
+}
+#coachHead,
+.coach-head {
+  flex-wrap: wrap;
+}
+#chatDrawer {
+  max-width: 100%;
+}
+input:not([type='checkbox']),
+textarea {
+  font-size: 16px !important;
+}
+button,
+.btn {
+  touch-action: manipulation;
+}
+.ctx-input-row,
+.ctx-add-row,
+.ctx-remove {
+  display: none;
+}
+.ctx-empty {
+  font-size: 0;
+}
+.ctx-empty::after {
+  content: 'Choose files in a staged prep or add them on the mini.';
+  font-size: 12px;
+}
+@media (min-width: 650px) {
+  #duoTabs button[data-panel='transcript'] {
+    display: none;
+  }
+}
+@media (max-width: 649px) {
+  body .layout.three-col {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  body:not([data-panel='transcript']) .three-col #transcriptCol,
+  body[data-panel='transcript'] .three-col #mainCol {
+    display: none;
+  }
+  body:has(.layout.three-col) #duoTabs {
+    justify-content: space-evenly;
+  }
+  .header {
+    height: auto;
+    min-height: 46px;
+    flex-wrap: wrap;
+    padding: 6px 8px;
+    gap: 4px;
+  }
+  .header-center {
+    flex: 1 1 0;
+  }
+  .header-right {
+    flex: 1 1 auto;
+    justify-content: flex-end;
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+  .header .btn {
+    min-height: 32px;
+    padding: 4px 8px;
+  }
+  .header-left h1 {
+    font-size: 14px;
+  }
+  .main {
+    padding: 8px;
+  }
+  .idle-card {
+    padding: 14px;
+  }
+  .stats-bar.visible {
+    overflow-x: auto;
+    padding: 4px;
+    gap: 2px;
+  }
+  .stat-tile {
+    padding: 3px;
+    min-width: 60px;
+  }
+  .stat-value {
+    font-size: 14px;
+  }
+  .stat-label {
+    font-size: 9px;
+  }
+  #duoTabs button {
+    padding: 8px;
+  }
+  .chat-drawer {
+    top: 0;
+  }
+  .card,
+  .session-item {
+    overflow-wrap: anywhere;
+  }
+  .quick-actions.qa-compact #quickPrompt {
+    flex-basis: 100%;
+  }
+  #coachHead {
+    overflow-x: auto;
+  }
+}
+#duoOpen {
+  white-space: nowrap;
+}
+@media (max-width: 649px) {
+  .header-right {
+    flex: 1 0 100%;
+    justify-content: space-between;
+  }
+  .header .header-left {
+    white-space: nowrap;
+  }
+  body:not(:has(.layout.three-col)) .header-right {
+    flex: 0 0 auto;
+  }
+  body:not(:has(.layout.three-col)) :is(#chatBtn, #stageBtn, #startStopBtn, #sessionTimer) {
+    display: none !important;
+  }
+  .header-center {
+    text-align: right;
+  }
+  .header .state-pill {
+    font-size: 9px;
+    padding: 3px 6px;
+  }
+  #sessionTimer {
+    min-width: 0;
+    font-size: 11px;
+  }
+  .stat-tile {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .stat-label {
+    font-size: 8px;
+    letter-spacing: 0;
+  }
+  .stats-bar .stat-value {
+    font-size: 12px;
+  }
+}
+#duoShare {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  margin: 0;
+  flex-shrink: 0;
+}
+#duoFiles,
+#duoRemove[hidden] {
+  display: none;
+}
+#duoNames {
+  overflow-wrap: anywhere;
+}

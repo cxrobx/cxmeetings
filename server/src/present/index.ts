@@ -1,9 +1,9 @@
+import { sessionsRoot } from '../session/root.js';
 import { followUpRouter } from './follow-up.js';
 import { Router, type Response } from 'express';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
-import { homedir } from 'node:os';
 import Database from 'better-sqlite3';
 import type { WorkerRegistry } from '../workers/registry.js';
 import type { ActionLifecycle, WorkerResult } from '../workers/types.js';
@@ -97,7 +97,7 @@ export function findAction(
   const live = registry.getAction(actionId);
   if (live) return { action: live, sessionId };
   if (!isSessionId(sessionId)) return null;
-  const dbPath = join(homedir(), '.meeting-copilot', 'sessions', sessionId, 'session.db');
+  const dbPath = join(sessionsRoot(), sessionId, 'session.db');
   if (!existsSync(dbPath)) return null;
   const db = new Database(dbPath, { readonly: true });
   try {
@@ -204,7 +204,7 @@ export function createPresentRouter(registry: WorkerRegistry, options: PresentRo
         res.status(400).json({ error: 'session must be a session id' });
         return;
       }
-      const sessionDir = join(homedir(), '.meeting-copilot', 'sessions', sessionId);
+      const sessionDir = join(sessionsRoot(), sessionId);
       const dbPath = join(sessionDir, 'session.db');
       if (!existsSync(dbPath)) {
         res.status(404).json({ error: 'Session not found', sessionId });
@@ -398,7 +398,7 @@ export function createPresentRouter(registry: WorkerRegistry, options: PresentRo
       return;
     }
 
-    const dbPath = join(homedir(), '.meeting-copilot', 'sessions', sessionId, 'session.db');
+    const dbPath = join(sessionsRoot(), sessionId, 'session.db');
     if (!existsSync(dbPath)) {
       res.status(404).json({ error: 'Session not found', sessionId });
       return;
@@ -427,7 +427,7 @@ export function createPresentRouter(registry: WorkerRegistry, options: PresentRo
       res.status(400).json({ error: 'session must be a session id' });
       return;
     }
-    const sessionDir = join(homedir(), '.meeting-copilot', 'sessions', sessionId);
+    const sessionDir = join(sessionsRoot(), sessionId);
     if (!existsSync(sessionDir)) {
       res.status(404).json({ error: 'Session not found', sessionId });
       return;
@@ -446,7 +446,7 @@ export function createPresentRouter(registry: WorkerRegistry, options: PresentRo
       res.status(400).json({ error: 'session must be a session id' });
       return;
     }
-    const sessionDir = join(homedir(), '.meeting-copilot', 'sessions', sessionId);
+    const sessionDir = join(sessionsRoot(), sessionId);
     if (!existsSync(sessionDir)) {
       res.status(404).json({ error: 'Session not found', sessionId });
       return;
@@ -461,7 +461,7 @@ export function createPresentRouter(registry: WorkerRegistry, options: PresentRo
   // ─── GET /present/sessions — list available sessions ────────────────
   // ?all=1 includes empty/orphan sessions (for cleanup)
   router.get('/present/sessions', (req, res) => {
-    const sessionsDir = join(homedir(), '.meeting-copilot', 'sessions');
+    const sessionsDir = sessionsRoot();
     const includeAll = req.query.all === '1';
     try {
       const allDirs = existsSync(sessionsDir)
@@ -516,7 +516,7 @@ export function createPresentRouter(registry: WorkerRegistry, options: PresentRo
       res.status(400).json({ error: 'valid sessionId required' });
       return;
     }
-    const dbPath = join(homedir(), '.meeting-copilot', 'sessions', sessionId, 'session.db');
+    const dbPath = join(sessionsRoot(), sessionId, 'session.db');
     if (!existsSync(dbPath)) {
       res.status(404).json({ error: 'session not found' });
       return;

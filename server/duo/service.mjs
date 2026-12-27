@@ -140,10 +140,29 @@ export function sessions({ zen, engine, account, container, library, advise, cap
   return { snapshot, command, ask, stop: async () => current?.run.stop() };
 }
 
-// Native API only. Serve terminates HTTPS, supplies the user and peer address,
-// and forwards to loopback. It is never a proxy to the desktop HTTP server.
-export function api({ owner, devices, host, account, library, sessions, appearance = getVaultLook }) {
-  return createServer(async (req, res) => {
+// Both transports share the same owner, device and host checks. The v1
+// controls (including informed start) are native URLSession requests only.
+export function api({
+  owner,
+  devices,
+  host,
+  account,
+  library,
+  sessions,
+  appearance = getVaultLook,
+  dashboard,
+}) {
+  function trusted(req) {
+    const one = (key) => (req.headersDistinct[key]?.length === 1 ? req.headers[key] : undefined);
+    return (
+      owner &&
+      host &&
+      one('host') === host &&
+      one('tailscale-user-login') === owner &&
+      devices.has(one('x-forwarded-for'))
+    );
+  }
+  const web = createServer(async (req, res) => {
     const end = (code, body = {}) => {
       res.writeHead(code, {
         'Cache-Control': 'no-store',
@@ -153,12 +172,15 @@ export function api({ owner, devices, host, account, library, sessions, appearan
       res.end(JSON.stringify(body));
     };
     const one = (key) => (req.headersDistinct[key]?.length === 1 ? req.headers[key] : undefined);
+    if (!trusted(req)) return end(403);
+    if (dashboard && !req.url.startsWith('/v1/')) {
+      try {
+        return await dashboard.request(req, res);
+      } catch {
+        return res.headersSent ? res.destroy() : end(503);
+      }
+    }
     if (
-      !owner ||
-      !host ||
-      one('host') !== host ||
-      one('tailscale-user-login') !== owner ||
-      !devices.has(one('x-forwarded-for')) ||
       one('x-cxmeetings') !== 'ios-v1' ||
       req.headers.origin !== undefined ||
       req.headers['sec-fetch-site'] !== undefined
@@ -174,7 +196,13 @@ export function api({ owner, devices, host, account, library, sessions, appearan
           const { mode, tokens } = await appearance();
           return end(200, { mode, tokens });
         }
-        if (req.url === '/v1/status') return end(200, state());
+        if (req.url === '/v1/status') {
+          const full = dashboard?.meet.status();
+          return end(
+            200,
+            full && full.phase !== 'idle' ? { account, phase: full.phase, desktop: true } : state(),
+          );
+        }
         if (req.url === '/v1/library') return end(200, library.list());
         const id = req.url.slice('/v1/library/'.length);
         if (req.url.startsWith('/v1/library/') && isSessionId(id)) {
@@ -186,14 +214,14 @@ export function api({ owner, devices, host, account, library, sessions, appearan
       if (
         req.method !== 'POST' ||
         one('content-type') !== 'application/json' ||
-        !/^\/v1\/(start|pause|resume|clear|stop|ask)$/.test(req.url)
+        !/^\/v1\/(start|pause|resume|clear|stop|ask|desktop\/start|desktop\/stop)$/.test(req.url)
       )
         return end(404);
       const parts = [];
       let length = 0;
       for await (const chunk of req) {
         length += chunk.length;
-        if (length > 16384) return end(413);
+        if (length > (req.url === '/v1/desktop/start' ? 800000 : 16384)) return end(413);
         parts.push(chunk);
       }
       let params;
@@ -203,6 +231,11 @@ export function api({ owner, devices, host, account, library, sessions, appearan
         return end(400);
       }
       if (!params || typeof params !== 'object' || Array.isArray(params)) return end(400);
+      if (req.url === '/v1/desktop/start') {
+        return end(sessions.snapshot().phase === 'idle' && dashboard?.meet.start(params) ? 200 : 409);
+      }
+      if (req.url === '/v1/desktop/stop') return end(dashboard?.meet.stop(params.id) ? 200 : 409);
+      if (dashboard && dashboard.meet.status().phase !== 'idle') return end(409);
       if (req.url === '/v1/ask') {
         const cancel = new AbortController();
         res.once('close', () => cancel.abort());
@@ -217,4 +250,10 @@ export function api({ owner, devices, host, account, library, sessions, appearan
       if (!res.destroyed) end(503);
     }
   });
+  if (dashboard)
+    web.on('upgrade', (req, socket, head) => {
+      if (!trusted(req)) return socket.destroy();
+      dashboard.upgrade(req, socket, head);
+    });
+  return web;
 }

@@ -10,6 +10,7 @@
 // a prep into its session's folder (prep.json) when that session starts, so a
 // prep never outlives or leaks across sessions (invariant #2).
 
+import { directFileAllowed } from '../session/root.js';
 import { createHash } from 'node:crypto';
 import {
   copyFileSync,
@@ -426,7 +427,7 @@ function parseStoredPrep(raw: unknown): { prep: StagedPrep | null; reason?: stri
   if (!ok) return { prep: null, reason: 'missing fields' };
   const contextPaths = (p.contextPaths as unknown[])
     .filter((c): c is string => typeof c === 'string')
-    .map((c) => expandHome(c, homedir()));
+    .map((c) => expandHome(c, homedir())).filter(directFileAllowed);
   return { prep: { ...(raw as StagedPrep), contextPaths, tabs: storedTabs(p.tabs) } };
 }
 
@@ -439,7 +440,7 @@ function storedTabs(value: unknown): StagedTab[] {
     const t = item as Record<string, unknown>;
     const url = typeof t.url === 'string' && /^https?:\/\//i.test(t.url) ? t.url : null;
     const full = typeof t.path === 'string' ? expandHome(t.path, homedir()) : '';
-    const path = isAbsolute(full) && snapshotKind(full) ? full : null;
+    const path = isAbsolute(full) && directFileAllowed(full) && snapshotKind(full) ? full : null;
     if (!url && !path) continue;
     out.push({
       title: typeof t.title === 'string' && t.title ? t.title : (url ?? path!),

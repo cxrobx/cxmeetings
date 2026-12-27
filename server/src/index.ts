@@ -1,3 +1,4 @@
+import { sessionsRoot, duoHost } from './session/root.js';
 import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { unlinkSync, existsSync, mkdirSync, chmodSync, statSync } from 'node:fs';
@@ -45,7 +46,7 @@ import { SessionStore } from './session/store.js';
 import { EventLogger } from './session/events.js';
 import { DebugHandler } from './debug/index.js';
 import { cleanupOldSessions, cleanStalePresence } from './session/cleanup.js';
-import { writePresence, removePresence, appendTranscript, setSharingEnabled } from './session/shared.js';
+import { writePresence, removePresence, appendTranscript, setSharingEnabled, isSharingEnabled } from './session/shared.js';
 import { createPresentRouter, findAction } from './present/index.js';
 import { ChatService, ChatError, defaultChatAnswerer, type ChatEvent } from './chat/service.js';
 import { e2eFakeChatEnabled, fakeChatAnswerer, fakeTaskFiler } from './chat/fake.js';
@@ -75,9 +76,9 @@ import { PauseClock, pauseMarkerText, PAUSE_MARKER_LABEL, type PauseSnapshot } f
 // user has a stable, user-writable location for API keys that survives
 // reinstalling the bundle. Falls back to the cwd .env (dev mode).
 const USER_ENV_PATH = join(homedir(), '.meeting-copilot', '.env');
-if (existsSync(USER_ENV_PATH)) {
+if (!duoHost && existsSync(USER_ENV_PATH)) {
   dotenv.config({ path: USER_ENV_PATH });
-} else {
+} else if (!duoHost) {
   dotenv.config();
 }
 
@@ -364,6 +365,7 @@ const trackWatch = new TrackWatch();
 let trackWatchTimer: ReturnType<typeof setInterval> | null = null;
 
 function startTrackWatch(): void {
+  if (duoHost) return; // Meet monitors its own remote-only input.
   trackWatch.start();
   if (trackWatchTimer) clearInterval(trackWatchTimer);
   trackWatchTimer = setInterval(() => {
@@ -643,7 +645,7 @@ function monitorWordCountProvider(): number {
 }
 
 function monitorSpeakerStats(): { micWords: number; meetingWords: number } | null {
-  if (!sessionStore) return null;
+  if (!sessionStore || duoHost) return null;
   let micWords = 0;
   let meetingWords = 0;
   for (const r of sessionStore.getTranscript()) {
@@ -752,7 +754,7 @@ const publishJobs = new PublishJobs({
 const fakeChat = e2eFakeChatEnabled();
 if (fakeChat) console.warn('[Chat] COPILOT_E2E_FAKE_CHAT: the meeting chat is the scripted e2e answerer');
 const chat = new ChatService({
-  sessionDir: (id) => join(COPILOT_DIR, 'sessions', id),
+  sessionDir: (id) => join(sessionsRoot(), id),
   liveContext: (id) => (sessionStore?.id === id
     ? {
         live: sessionActive,
@@ -826,7 +828,8 @@ function broadcast(message: OutboundMessage): void {
   }
 }
 
-function handleWsConnection(ws: WebSocket, label: string): void {
+type DashboardFilter = (message: InboundMessage) => boolean;
+function handleWsConnection(ws: WebSocket, label: string, accept?: DashboardFilter): void {
   clients.add(ws);
   debugLog(`[${label}] Client connected (total: ${clients.size})`);
 
@@ -887,7 +890,8 @@ function handleWsConnection(ws: WebSocket, label: string): void {
     ws.send(JSON.stringify({ type: 'pulse.update', pulse: latestPulse }));
   }
 
-  ws.on('message', async (raw) => {
+  ws.on('message', async (raw, binary) => {
+    if (accept && (binary || raw.toString()[0] !== '{')) return;
     // Binary audio frame: [0x01 mic | 0x02 meeting] + 100 ms of 16 kHz PCM16.
     // JSON messages always start with '{', so the first byte tells them apart.
     if (Buffer.isBuffer(raw) && (raw[0] === AUDIO_FRAME_MIC || raw[0] === AUDIO_FRAME_MEETING)) {
@@ -901,6 +905,7 @@ function handleWsConnection(ws: WebSocket, label: string): void {
     }
     try {
       const message = JSON.parse(raw.toString()) as InboundMessage;
+      if (accept && !accept(message)) return;
       await handleInboundMessage(message, (reply) => {
         if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(reply));
       });
@@ -1455,8 +1460,8 @@ async function handleInboundMessage(message: InboundMessage, reply?: ReplyFn): P
             });
             const reviewAction = registry.suggest({
               type: 'review',
-              title: `Self-Review: ${session?.title || 'Untitled'}`,
-              description: 'Post-meeting self-review — how you did, with cross-meeting trends',
+              title: `${reviewParams.mixed ? 'Meeting Review' : 'Self-Review'}: ${session?.title || 'Untitled'}`,
+              description: reviewParams.mixed ? 'Discussion, outcomes and next steps' : 'Post-meeting self-review — how you did, with cross-meeting trends',
               triggerQuote: String(reviewParams.transcript).slice(-200),
               estimatedDurationSec: 30,
               params: reviewParams,
@@ -1492,7 +1497,7 @@ async function handleInboundMessage(message: InboundMessage, reply?: ReplyFn): P
         // can never strand on "Ending…". Each step is independently guarded so a
         // late failure can't skip the terminal broadcast.
         try {
-          removePresence();
+          if (!duoHost || isSharingEnabled()) removePresence();
         } catch {
           /* non-critical */
         }
@@ -1650,7 +1655,7 @@ async function handleInboundMessage(message: InboundMessage, reply?: ReplyFn): P
         broadcast({ type: 'evidence.tabs', tabs: evidenceView(attached.tabs) });
         // Live pages open in the default browser now, so they are loaded and
         // logged in by the time the meeting needs them.
-        void openLiveTabs(attached.tabs).then((n) => { if (n) debugLog(`[Evidence] opened ${n} live tab(s) in the browser`); });
+        if (!duoHost) void openLiveTabs(attached.tabs).then((n) => { if (n) debugLog(`[Evidence] opened ${n} live tab(s) in the browser`); });
       }
       break;
     }
@@ -1789,7 +1794,7 @@ async function handleInboundMessage(message: InboundMessage, reply?: ReplyFn): P
         });
         const reviewAction = registry.suggest({
           type: 'review',
-          title: `Self-Review: ${session?.title || 'Untitled'}`,
+          title: `${reviewParams.mixed ? 'Meeting Review' : 'Self-Review'}: ${session?.title || 'Untitled'}`,
           description: message.prompt || 'Self-review of the meeting so far',
           triggerQuote: String(reviewParams.transcript).slice(-200),
           estimatedDurationSec: 30,
@@ -2138,7 +2143,7 @@ intelligence.onContextSummary((summary) => {
  * survive into replay instead of being broadcast once and lost.
  */
 function persistActionPostSession(sessionId: string, action: ActionLifecycle): void {
-  const dbPath = join(homedir(), '.meeting-copilot', 'sessions', sessionId, 'session.db');
+  const dbPath = join(sessionsRoot(), sessionId, 'session.db');
   // Never create a ghost session dir for a bogus id — only reopen existing DBs.
   if (!existsSync(dbPath)) return;
   try {
@@ -2494,20 +2499,54 @@ async function shutdown(signal: string): Promise<void> {
   process.exit(0);
 }
 
-process.on('SIGINT', () => shutdown('SIGINT'));
-process.on('SIGTERM', () => shutdown('SIGTERM'));
-process.on('uncaughtException', (error) => {
-  console.error('[Server] Uncaught exception:', error);
-  shutdown('uncaughtException');
-});
-process.on('unhandledRejection', (reason) => {
-  console.error('[Server] Unhandled rejection:', reason);
-  shutdown('unhandledRejection');
-});
+// In-process entry for the mini. No local server, startup cleanup, microphone
+// watchdog or public transcript injection endpoint. Only the verified Meet
+// adapter can create a session or deliver a segment.
+export function desktopForDuo() {
+  if (!duoHost) throw new Error('Duo host mode required');
+  return {
+    app,
+    sharing: setSharingEnabled,
+    connect: (ws: WebSocket, accept: DashboardFilter) => handleWsConnection(ws, 'Duo', accept),
+    send: (message: InboundMessage) => handleInboundMessage(message),
+    get active() { return sessionActive; },
+    get id() { return sessionStore?.id; },
+    attach(files: { name: string; content: string }[]) {
+      if (!sessionActive) return;
+      const docs = files.slice(0, 10).flatMap(file => {
+        if (typeof file?.content !== 'string' || typeof file.name !== 'string' ||
+            !/^[^/\\\x00-\x1f]{1,240}\.(md|txt|json|ya?ml)$/i.test(file.name)) return [];
+        const content = file.content.slice(0, 8000);
+        return [{ name: file.name, relativePath: file.name, dirPath: 'Duo',
+          content, firstLine: content.split('\n')[0].slice(0, 120), sizeChars: content.length }];
+      });
+      intelligence.setContextDocs([...intelligence.getContextDocs(), ...docs]);
+    },
+    segment(segment: TranscriptSegment) {
+      if (!sessionActive || pauseClock.paused || postSessionState === 'ending') return false;
+      handleTranscriptSegment({ segment, final: true });
+      return true;
+    },
+    close: () => disposeAllWarmSessions(),
+  };
+}
 
-// ─── Start Server ──────────────────────────────────────────────────────────
+if (!duoHost) {
+  process.on('SIGINT', () => shutdown('SIGINT'));
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+  process.on('uncaughtException', (error) => {
+    console.error('[Server] Uncaught exception:', error);
+    shutdown('uncaughtException');
+  });
+  process.on('unhandledRejection', (reason) => {
+    console.error('[Server] Unhandled rejection:', reason);
+    shutdown('unhandledRejection');
+  });
 
-start().catch((error) => {
-  console.error('[Server] Failed to start:', error);
-  process.exit(1);
-});
+  // ─── Start Server ──────────────────────────────────────────────────────────
+
+  start().catch((error) => {
+    console.error('[Server] Failed to start:', error);
+    process.exit(1);
+  });
+}
