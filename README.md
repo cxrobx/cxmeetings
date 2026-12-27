@@ -5,6 +5,10 @@ a live transcript, a coach, a running read on whether the meeting is on track,
 and research, summaries, analysis and mockups that it suggests and runs **only
 after you approve them**.
 
+The [native iPhone Duo companion](ios/README.md) uses a private Mac mini service
+for Google Meet. Join the call on your phone, then add the mini as a muted
+second device for local transcription, on-demand coaching and meeting history.
+
 ![CXMeetings live workspace showing transcript streaming, an approval-gated research suggestion, instant p95 latency result, and agenda checkoff](docs/media/cxmeetings-demo.gif)
 
 <sub>Interactive UI demo with illustrative meeting data.</sub>

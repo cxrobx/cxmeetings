@@ -1,12 +1,12 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { connectZen } from './zen.mjs';
+import { connectZen } from '../../server/duo/zen.mjs';
 import { handler } from './http.mjs';
-import { rehearsal } from './rehearsal.mjs';
+import { rehearsal } from '../../server/duo/rehearsal.mjs';
 process.env.COPILOT_DISABLE_PAID_API = '1';
 process.env.COPILOT_LIVE_LLM_MODE = 'cli';
 process.env.COPILOT_LOG_FILE = '/dev/null';
-const { engine } = await import('./engine.mjs');
+const { engine } = await import('../../server/duo/engine.mjs');
 
 const [file, container, account, phone] = process.argv.slice(2);
 const room = readFileSync(file, 'utf8').trim();

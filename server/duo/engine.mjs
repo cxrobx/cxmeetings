@@ -3,10 +3,10 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
-import { TranscriptionService } from '../../server/dist/transcription/index.js';
-import { TranscriptDedup } from '../../server/dist/transcription/dedup.js';
-import { CoachMonitor } from '../../server/dist/intelligence/coach.js';
-import { disposeAllWarmSessions } from '../../server/dist/persistent-claude.js';
+import { TranscriptionService } from '../dist/transcription/index.js';
+import { TranscriptDedup } from '../dist/transcription/dedup.js';
+import { CoachMonitor } from '../dist/intelligence/coach.js';
+import { disposeAllWarmSessions } from '../dist/persistent-claude.js';
 
 // Keep the model warm locally. The child accepts one bounded Opus clip per
 // line. The coach sees text only, and only in response to an explicit ask.
@@ -69,9 +69,13 @@ export async function engine() {
       dedup.reset();
     },
     async process(clip) {
-      if (!/^[a-zA-Z0-9+/]+=*$/.test(clip.data) || clip.data.length > 160000)
+      if (
+        !Array.isArray(clip.data) ||
+        clip.data.length > 120000 ||
+        !clip.data.every((b) => Number.isInteger(b) && b >= 0 && b <= 255)
+      )
         throw Error('Invalid audio');
-      const r = await transcriber.transcribeChunk(Buffer.from(clip.data, 'base64'), 'meeting');
+      const r = await transcriber.transcribeChunk(Buffer.from(clip.data), 'meeting');
       return { text: dedup.dedup(clip.id, r.text, r.timestamp), level };
     },
     async suggest(text) {

@@ -17,3 +17,5 @@ build/
 .vscode/
 .idea/
 .playwright-mcp/
+xcuserdata/
+*.xcuserstate

@@ -121,9 +121,9 @@ export class SessionStore {
   private sessionId: string;
   private sessionDir: string;
 
-  constructor(sessionId?: string) {
+  constructor(sessionId?: string, baseDir: string = BASE_DIR) {
     this.sessionId = sessionId ?? uuidv4();
-    this.sessionDir = join(BASE_DIR, this.sessionId);
+    this.sessionDir = join(baseDir, this.sessionId);
 
     if (!existsSync(this.sessionDir)) {
       mkdirSync(this.sessionDir, { recursive: true });

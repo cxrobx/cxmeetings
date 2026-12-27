@@ -2,32 +2,46 @@ import { setTimeout as wait } from 'node:timers/promises';
 import { drive, receive, script } from './tab.mjs';
 
 const warnings = {
+  loading: 'Meet is still getting ready. Bring Zen to the front on the mini and retry.',
   account: 'The mini could not confirm the Google account.',
   muting: 'The mini could not verify that its mic and camera are off.',
   noOption:
     'Meet did not offer “Join here too”. Join on the Duo first using the same Google account, then retry.',
   waiting: 'Meet has not admitted the mini. Check the call on your Duo.',
-  wrongRoom: 'The test room changed. The mini stopped.',
+  wrongRoom: 'The meeting link changed. The mini stopped.',
   securing: 'The mini could not verify mute on admission. It left the call.',
   unsafe: 'The mini could not verify its microphone and camera. It left the call.',
-  tooMany: 'Too many audio tracks for this private test.',
+  tooMany: 'Too many incoming audio tracks. The mini left the call.',
   decodeError: 'The mini could not read the remote audio.',
 };
-export function rehearsal({ zen, engine, room, account, container, duration = 120000 }) {
+export function rehearsal({
+  zen,
+  engine,
+  room,
+  account,
+  container,
+  duration = 120000,
+  onLine,
+  onEnd,
+  onClear,
+}) {
   let run,
     erase,
     last = { phase: 'idle', message: 'Ready on the mini.' };
   async function capture(current) {
     const { view, signal } = current;
     let tab;
-    let message = 'The test ended.';
+    let message = 'The session ended.';
     try {
       tab = await zen.open(room, container);
       signal.throwIfAborted();
       let state = '',
         requested = false,
         menu = false;
-      const deadline = Date.now() + 32000;
+      const opened = Date.now();
+      let deadline = opened + 32000,
+        focused = false,
+        loaded = false;
       let muteAt = 0,
         safeSince = 0;
       while (Date.now() < deadline) {
@@ -51,16 +65,29 @@ export function rehearsal({ zen, engine, room, account, container, duration = 12
         try {
           r = await zen.read(tab, script(drive, room, account, step));
         } catch (err) {
-          if (state || deadline - Date.now() < 22000) throw err;
+          if (state || Date.now() - opened > 10000) throw err;
           await wait(600, undefined, { signal });
           continue;
         }
         if (step === 'menu' && r.menu) menu = true;
         if (state !== r.state) console.log('Prejoin', r.state, r.menu ? 'menu available' : '');
         state = r.state;
+        // On a sleeping Mac the account can be visible long before Meet
+        // exposes any device controls. Only extend the initial loading wait.
+        if (state === 'loading' && !loaded) {
+          deadline = opened + 90000;
+          if (!r.focused && !focused && Date.now() - opened >= 3000) {
+            focused = true;
+            await zen.focus(tab);
+          }
+        } else if (!loaded && ['muting', 'ready', 'noOption'].includes(state)) {
+          loaded = true;
+          deadline = Date.now() + 32000;
+        }
         if (state === 'requested') {
           requested = true;
           muteAt = 0;
+          deadline = Date.now() + 32000;
         }
         // Meet may display the muted prejoin controls briefly before
         // replacing them with its in-call controls on a Mac with no inputs.
@@ -70,11 +97,18 @@ export function rehearsal({ zen, engine, room, account, container, duration = 12
         } else {
           safeSince = 0;
         }
-        view.message = requested
-          ? 'Waiting for Meet to admit the mini…'
-          : state === 'noOption'
-            ? 'Looking for “Join here too”…'
-            : 'Checking the account, mic and camera…';
+        view.message =
+          state === 'loading'
+            ? Date.now() - opened > 9000
+              ? 'Meet is still getting ready. If the mini is locked, unlock it and bring Zen forward. Still trying…'
+              : 'Waiting for Meet to load the device controls…'
+            : state === 'securing' || state === 'joined'
+              ? 'Mini admitted. Confirming its mic and camera are off…'
+              : requested
+                ? 'Waiting for Meet to admit the mini…'
+                : state === 'noOption'
+                  ? 'Looking for “Join here too”…'
+                  : 'Checking the account, mic and camera…';
         await wait(650, undefined, { signal });
       }
       if (state !== 'joined' || !requested || !safeSince || Date.now() - safeSince < 4000) {
@@ -82,24 +116,48 @@ export function rehearsal({ zen, engine, room, account, container, duration = 12
         return;
       }
       view.phase = 'live';
-      view.ends = Date.now() + duration;
+      view.startedAt = Date.now();
+      view.ends = view.startedAt + duration;
       view.message = 'Mini joined. Waiting for a remote audio track…';
       while (Date.now() < view.ends) {
         signal.throwIfAborted();
-        const sample = await zen.read(tab, script(receive, room));
+        const generation = current.generation;
+        const sample = await zen.read(tab, script(receive, room, view.paused, generation));
+        if (sample.state === 'paused') {
+          await wait(750, undefined, { signal });
+          continue;
+        }
         if (sample.state !== 'listening') {
           message = warnings[sample.state] || 'The mini left the call.';
           return;
         }
         view.tracks = sample.tracks;
+        if (generation !== current.generation) continue;
 
         if (sample.clip) {
-          const { text, level } = await engine.process(sample.clip);
+          let result;
+          try {
+            result = await engine.process(sample.clip);
+            current.badClips = 0;
+          } catch {
+            view.dropped++;
+            if (++current.badClips >= 3) {
+              message = warnings.decodeError;
+              return;
+            }
+            continue;
+          }
           signal.throwIfAborted();
+          if (generation !== current.generation) continue;
+          const { text, level } = result;
           view.chunks++;
           view.level = Math.round(level * 100);
           if (level > 0.002) view.heard = true;
-          if (text) view.lines.push(text);
+          if (text) {
+            view.lines.push(text);
+            view.times.push(Date.now());
+            onLine?.(view);
+          }
         }
         view.message = !sample.tracks
           ? 'Mini joined. No remote audio track yet.'
@@ -108,9 +166,11 @@ export function rehearsal({ zen, engine, room, account, container, duration = 12
             : !view.heard && view.chunks >= 3
               ? 'Audio is silent. Check that Meet on the Duo is unmuted.'
               : 'Mini joined. Speak into your Duo.';
-        await wait(550, undefined, { signal });
+        // Several streams finish at once. Drain available clips before
+        // returning to the slower idle poll.
+        await wait(sample.clip ? 75 : 500, undefined, { signal });
       }
-      message = 'The two-minute test finished.';
+      message = 'The ' + duration / 60000 + '-minute session finished.';
     } catch (e) {
       if (!signal.aborted) console.log('Failed during', view.phase, e.name);
       message = signal.aborted ? 'Stopped.' : 'The browser or audio connection failed. Try again.';
@@ -121,12 +181,15 @@ export function rehearsal({ zen, engine, room, account, container, duration = 12
         try {
           await zen.close(tab);
         } catch {
-          message = 'Could not confirm the mini left. End the test meeting on the Duo.';
+          message = 'Could not confirm the mini left. Check the participant list on the Duo.';
         }
       }
       // Keep the result briefly for the phone to review after switching apps.
       view.phase = 'ended';
       view.message = message;
+      view.endedAt = Date.now();
+      view.paused = false;
+      onEnd?.(view);
 
       erase = setTimeout(clearResult, 300000);
       erase.unref();
@@ -138,6 +201,7 @@ export function rehearsal({ zen, engine, room, account, container, duration = 12
     clearTimeout(erase);
     engine.reset?.();
     last = { phase: 'idle', message: 'Test cleared.' };
+    onClear?.();
   }
   return {
     get state() {
@@ -148,12 +212,15 @@ export function rehearsal({ zen, engine, room, account, container, duration = 12
       const controller = new AbortController();
       const view = {
         phase: 'joining',
-        message: 'Opening the private Meet on the mini…',
+        message: 'Opening Google Meet on the mini…',
         tracks: 0,
         chunks: 0,
         heard: false,
         level: 0,
         lines: [],
+        times: [],
+        dropped: 0,
+        paused: false,
       };
       last = view;
       clearTimeout(erase);
@@ -162,9 +229,21 @@ export function rehearsal({ zen, engine, room, account, container, duration = 12
         view,
         signal: controller.signal,
         controller,
-        limit: setTimeout(() => controller.abort(), duration + 40000),
+        generation: 0,
+        badClips: 0,
+        limit: setTimeout(() => controller.abort(), duration + 170000),
       };
       run.done = capture(run);
+      return true;
+    },
+    pause(paused) {
+      if (!run || run.view.phase !== 'live') return false;
+      if (run.view.paused !== paused) {
+        run.generation++;
+        run.view.paused = paused;
+        run.view.level = 0;
+        run.view.message = paused ? 'Transcription paused.' : 'Listening for speech…';
+      }
       return true;
     },
     async stop() {

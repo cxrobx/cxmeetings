@@ -1,5 +1,5 @@
-// Only the new tab we open for this rehearsal is ever controlled. Use the
-// installed Zen MCP's own SDK so this spike needs no extension or npm install.
+// Only the tab opened for this call is controlled. Use the
+// installed Zen MCP's own SDK so the client needs no extra extension or npm install.
 import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -35,13 +35,14 @@ export async function connectZen() {
       return Number(match[1]);
     },
     async read(tabId, code) {
-      const raw = await call('evaluate_script', { tabId, code, maxBytes: 200000 });
+      const raw = await call('evaluate_script', { tabId, code, maxBytes: 1600000 });
       try {
         return JSON.parse(raw);
       } catch {
         throw Error('Browser returned an unreadable response');
       }
     },
+    focus: (tabId) => call('select_page', { tabId }),
     close: (tabId) => call('close_page', { tabId }),
     disconnect: () => client.close(),
   };

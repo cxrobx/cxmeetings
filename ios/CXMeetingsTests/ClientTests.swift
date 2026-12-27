@@ -1,0 +1,30 @@
+import XCTest
+
+@testable import CXMeetings
+
+final class ClientTests: XCTestCase {
+  func testConsentAndRoom() {
+    var draft = Setup()
+    draft.link = "https://meet.google.com/abc-defg-hij?authuser=0"
+    XCTAssertEqual(draft.code, "abc-defg-hij")
+    XCTAssertNil(draft.request)
+    draft.informed = true
+    XCTAssertEqual(draft.request?["code"] as? String, "abc-defg-hij")
+    XCTAssertFalse(draft.save)
+    for bad in [
+      "http://meet.google.com/abc-defg-hij", "https://meet.google.com.invalid/abc-defg-hij",
+      "https://a@meet.google.com/abc-defg-hij", "https://meet.google.com/abc-defg-hij/other",
+      "voice",
+    ] {
+      draft.link = bad
+      XCTAssertNil(draft.request)
+    }
+  }
+  func testSplit() {
+    XCTAssertNil(Spread.resolve(size: CGSize(width: 430, height: 870), fold: nil))
+    let hinge = CGRect(x: 396, y: 0, width: 32, height: 700)
+    let layout = Spread.resolve(size: CGSize(width: 824, height: 700), fold: hinge)
+    XCTAssertEqual(layout?.left, 396)
+    XCTAssertEqual(layout?.gap, 32)
+  }
+}

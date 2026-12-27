@@ -5,8 +5,8 @@ const execute = (code, page) => vm.runInNewContext('(function(){' + code + '})()
 import vm from 'node:vm';
 import { createRequire } from 'node:module';
 import { handler } from './http.mjs';
-import { rehearsal } from './rehearsal.mjs';
-import { drive, receive, script } from './tab.mjs';
+import { rehearsal } from '../../server/duo/rehearsal.mjs';
+import { drive, receive, script } from '../../server/duo/tab.mjs';
 const { webkit } = createRequire(new URL('../../server/package.json', import.meta.url))('playwright');
 const room = 'https://meet.google.com/abc-defg-hij',
   account = 'test@example.invalid';
@@ -167,4 +167,32 @@ test('Duo gate, informed start, transcript, coach, stop and erase on mobile WebK
   await page.locator('#setup').waitFor();
   assert.deepEqual(calls, ['Join here too', 'close 24']);
   assert.equal(trial.state.lines, undefined);
+});
+
+test('loading without input controls is distinct from an unsafe active mic', () => {
+  const page = fixture(['Join here too']);
+  page.document.body.innerText += '\nGetting ready…';
+  page.document.hasFocus = () => false;
+  const r = execute(script(drive, room, account, 'mute'), page);
+  assert.equal(r.state, 'loading');
+  assert.equal(r.focused, false);
+  assert.deepEqual(page.clicks, []);
+  const mixed = fixture([...muted, 'Turn off microphone', 'Join here too']);
+  assert.equal(execute(script(drive, room, account, 'join'), mixed).state, 'muting');
+  assert.deepEqual(mixed.clicks, []);
+});
+
+test('pause stops in-flight encoders and resumed capture discards the old queue', () => {
+  let stops = 0;
+  const recorder = { state: 'recording', stop: () => stops++ };
+  const page = fixture([...muted, 'Leave call']);
+  const controls = page.document.querySelectorAll;
+  page.document.querySelectorAll = (selector) => (selector === 'audio' ? [] : controls());
+  page.window = {
+    __cxDuoAudio: { generation: 0, recorders: new Set([recorder]), pending: [{ data: 'before pause' }] },
+  };
+  assert.equal(execute(script(receive, room, true, 1), page).state, 'paused');
+  assert.equal(stops, 1);
+  assert.equal(page.window.__cxDuoAudio, null);
+  assert.equal(execute(script(receive, room, false, 2), page).clip, null);
 });

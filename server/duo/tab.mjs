@@ -1,4 +1,4 @@
-// These functions run only in the rehearsal tab. No getUserMedia, screen or
+// These functions run only in the new Meet tab. No getUserMedia, screen or
 // system capture. MediaRecorder receives the same remote track Meet plays.
 export function drive(room, account, step) {
   if (location.origin + location.pathname !== room) return { state: 'wrongRoom' };
@@ -11,6 +11,7 @@ export function drive(room, account, step) {
   const body = document.body.innerText;
   const inCall = !!controls.find((e) => /^(Leave (call|meeting)|Hang up)/i.test(label(e)));
   const off = (kind) => {
+    if (has('Turn off ' + kind)) return false;
     const muted = has('Turn on ' + kind);
     if (muted && muted.getAttribute('data-is-muted') !== 'false') return true;
     return (
@@ -38,6 +39,15 @@ export function drive(room, account, step) {
   }
   if (step === 'admitted' || step === 'admissionWait') return { state: 'waiting' };
   if (!body.split(/\s+/).includes(account)) return { state: 'account' };
+  if (
+    body.includes('Getting ready') &&
+    !mic &&
+    !cam &&
+    !has('Turn off microphone') &&
+    !has('Turn off camera')
+  ) {
+    return { state: 'loading', focused: document.hasFocus() };
+  }
   if (!mic || !cam) {
     if (step === 'mute') {
       if (!mic) has('Turn off microphone')?.click();
@@ -64,7 +74,7 @@ export function drive(room, account, step) {
   return { state: 'noOption', menu: !!menu };
 }
 
-export function receive(room) {
+export function receive(room, paused, generation) {
   if (location.origin + location.pathname !== room) return { state: 'wrongRoom' };
   const active = Array.from(document.querySelectorAll('button,[role=button]'))
     .filter((e) => e.getBoundingClientRect().width > 0)
@@ -79,7 +89,19 @@ export function receive(room) {
   ) {
     return { state: 'unsafe' };
   }
-  const box = window.__cxDuoAudio || (window.__cxDuoAudio = { pending: [], starts: {}, failed: false });
+  // Discard both queued and still-encoding clips across a pause. Old callbacks
+  // reference their original box and cannot deliver audio after resume.
+  if (window.__cxDuoAudio && (paused || window.__cxDuoAudio.generation !== generation)) {
+    window.__cxDuoAudio.recorders.forEach((rec) => {
+      rec.ondataavailable = null;
+      if (rec.state !== 'inactive') rec.stop();
+    });
+    window.__cxDuoAudio = null;
+  }
+  if (paused) return { state: 'paused' };
+  if (!window.__cxDuoAudio)
+    window.__cxDuoAudio = { generation, pending: [], starts: {}, recorders: new Set(), failed: false };
+  const box = window.__cxDuoAudio;
   if (box.failed) return { state: 'decodeError' };
   const tracks = new Map();
   Array.from(document.querySelectorAll('audio')).forEach((el) => {
@@ -107,12 +129,19 @@ export function receive(room) {
           box.failed = true;
           return;
         }
-        box.pending.push({ id, data: reader.result.split(',')[1] });
+        // Send bytes as numbers. Long random base64 strings can be changed
+        // by the extension's text redaction and are no longer valid Opus.
+        box.pending.push({ id, data: Array.from(new Uint8Array(reader.result)) });
       };
-      reader.readAsDataURL(event.data);
+      reader.readAsArrayBuffer(event.data);
     };
     rec.start();
-    window.setTimeout(rec.stop.bind(rec), 4200);
+    box.recorders.add(rec);
+    const timer = window.setTimeout(rec.stop.bind(rec), 4200);
+    rec.onstop = () => {
+      window.clearTimeout(timer);
+      box.recorders.delete(rec);
+    };
   });
   return { state: 'listening', tracks: tracks.size, clip: box.pending.shift() || null };
 }
