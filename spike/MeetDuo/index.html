@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1,viewport-fit=cover"
+  />
+  <title>CXMeetings · Duo test</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      background: #161617;
+      color: #faf9f6;
+      font:
+        16px/1.42 -apple-system,
+        BlinkMacSystemFont,
+        system-ui,
+        sans-serif;
+    }
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: auto;
+      max-width: 640px;
+      padding: max(20px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right))
+        max(36px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
+    }
+    header,
+    .row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    header {
+      font-weight: 650;
+      padding-bottom: 16px;
+      border-bottom: 1px solid #38383b;
+    }
+    small,
+    .label {
+      color: #b6b5bb;
+      font-size: 13px;
+    }
+    small {
+      display: block;
+      line-height: 1.45;
+    }
+    h1 {
+      font-size: clamp(23px, 5vw, 32px);
+      line-height: 1.16;
+      letter-spacing: -0.035em;
+      margin: 24px 0 12px;
+    }
+    h2 {
+      font-size: 17px;
+      margin: 0 0 8px;
+    }
+    p {
+      margin: 8px 0 14px;
+    }
+    section {
+      background: #232325;
+      border: 1px solid #343437;
+      border-radius: 18px;
+      padding: 17px;
+      margin: 16px 0;
+    }
+    a,
+    button {
+      font: inherit;
+      font-weight: 620;
+      border: none;
+      border-radius: 13px;
+      display: block;
+      width: 100%;
+      cursor: pointer;
+      text-decoration: none;
+      text-align: center;
+      color: white;
+      background: #3a3a3e;
+      padding: 13px 10px;
+      min-height: 46px;
+      margin: 12px 0;
+    }
+    .primary {
+      background: #ed473e;
+    }
+    button:disabled {
+      opacity: 0.45;
+      cursor: default;
+    }
+    [hidden] {
+      display: none !important;
+    }
+    label {
+      display: flex;
+      gap: 10px;
+      align-items: flex-start;
+      margin: 18px 0 10px;
+    }
+    input {
+      accent-color: #ee4940;
+      width: 21px;
+      height: 21px;
+      margin: 1px 0;
+      flex-shrink: 0;
+    }
+    .status {
+      color: #79deb1;
+      font-size: 14px;
+    }
+    .status:before {
+      content: '';
+      border-radius: 50%;
+      background: currentColor;
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      margin-right: 6px;
+    }
+    [data-phase='live'] .status {
+      color: #ff685d;
+    }
+    #feedback {
+      color: #ffbd77;
+      font-size: 14px;
+    }
+    #clock {
+      font-variant-numeric: tabular-nums;
+    }
+    #prompt {
+      font-size: 18px;
+      line-height: 1.35;
+      font-weight: 540;
+    }
+    #lines {
+      max-height: 32vh;
+      overflow: auto;
+      overflow-wrap: anywhere;
+    }
+    #lines p {
+      margin: 0 0 8px;
+    }
+    #stats {
+      margin: 12px 0 4px;
+      font-variant-numeric: tabular-nums;
+    }
+    .label {
+      font-weight: 500;
+    }
+    .muted {
+      color: #c3c2c8;
+    }
+  </style>
+  <header>CXMeetings <span class="label">Duo &nbsp; / &nbsp; Private test</span></header>
+  <p id="feedback" role="alert"></p>
+  <main id="app" hidden>
+    <div class="row"><span class="status" id="badge"></span><span id="clock"></span></div>
+    <div id="setup">
+      <h1>Can the mini hear you?</h1>
+      <p class="muted">
+        Join this private Google Meet with your CX Ventures account. Leave the microphone on, then return
+        here while the call stays open.
+      </p>
+      <a id="meet" target="_blank" rel="noreferrer">1 &nbsp; Open Google Meet ↗</a>
+      <label
+        ><input type="checkbox" id="consent" /> I’m in the test call and everyone knows it will be
+        transcribed.</label
+      >
+      <button class="primary" id="start" disabled>2 &nbsp; Join on the mini</button>
+      <small
+        >Stops after two minutes. The mini uses local transcription. No audio is saved and no meeting
+        note is created.</small
+      >
+    </div>
+    <div id="progress" hidden>
+      <h1 id="title"></h1>
+      <p id="message" role="status"></p>
+      <p id="prompt" hidden>“We need to ship the blue bicycle by Friday. What could delay delivery?”</p>
+      <button id="stop" class="primary">Stop and leave on mini</button>
+      <section>
+        <div class="row">
+          <h2>Live transcript</h2>
+          <span class="label">Mixed audio</span>
+        </div>
+        <div id="lines"></div>
+        <small id="stats"></small>
+      </section>
+      <section>
+        <h2>Coach</h2>
+        <p id="answer"></p>
+        <button id="suggest">Suggest what to say</button>
+        <small>Only this button sends the transcript to Claude for a suggestion.</small>
+      </section>
+      <button id="clear" hidden>Clear and start over</button>
+      <small id="retention" hidden
+        >The result clears after five minutes. Leave the call on the Duo separately.</small
+      >
+    </div>
+  </main>
+  <script>
+    const el = (id) => document.getElementById(id);
+    const headers = { 'X-CXMeetings': 'duo' };
+    let busy = false,
+      last = '',
+      update = 0;
+    function paint(s) {
+      const idle = s.phase === 'idle',
+        live = s.phase === 'live',
+        ended = s.phase === 'ended';
+      document.body.dataset.phase = s.phase;
+      el('app').hidden = false;
+      el('badge').textContent = {
+        idle: 'Mini ready',
+        joining: 'Connecting',
+        live: 'REC · Mini joined',
+        stopping: 'Leaving',
+        ended: 'Test ended',
+      }[s.phase];
+      el('setup').hidden = !idle;
+      el('progress').hidden = idle;
+      el('meet').href = s.room;
+      el('start').disabled = !el('consent').checked || busy;
+      el('stop').hidden = ended;
+      el('stop').disabled = s.phase === 'stopping';
+      el('clear').hidden = el('retention').hidden = !ended;
+      el('clock').textContent = live
+        ? Math.max(0, Math.ceil((s.ends - Date.now()) / 1000)) + 's left'
+        : '';
+      if (idle) {
+        last = '';
+        el('lines').replaceChildren();
+        el('answer').textContent = '';
+        return;
+      }
+      el('title').textContent = ended
+        ? s.lines.length
+          ? 'Speech received'
+          : s.heard
+            ? 'Sound detected'
+            : 'No speech confirmed'
+        : live
+          ? s.lines.length
+            ? 'Speech received'
+            : 'Say this on your Duo'
+          : 'Connecting to Meet';
+      el('message').textContent = s.message;
+      el('prompt').hidden = !live || !!s.lines.length;
+      const key = JSON.stringify(s.lines);
+      if (key !== last) {
+        last = key;
+        const lines = el('lines');
+        lines.replaceChildren();
+        for (const text of s.lines) {
+          const p = document.createElement('p');
+          p.textContent = text;
+          lines.append(p);
+        }
+        if (!s.lines.length) lines.textContent = ended ? 'No words received.' : 'Waiting for speech…';
+        lines.scrollTop = lines.scrollHeight;
+      }
+      el('stats').textContent =
+        s.tracks +
+        (s.tracks === 1 ? ' audio track · ' : ' audio tracks · ') +
+        s.chunks +
+        ' clips · ' +
+        s.level +
+        '% last peak';
+      el('suggest').disabled = s.lines.join(' ').length < 20 || s.thinking || busy;
+      el('suggest').textContent = s.thinking ? 'Thinking…' : 'Suggest what to say';
+      el('answer').textContent = s.suggestion || '';
+    }
+    async function refresh() {
+      const id = ++update;
+      try {
+        const r = await fetch('/state', { headers, signal: AbortSignal.timeout(4500) });
+        if (!r.ok) throw Error();
+        const data = await r.json();
+        if (id === update) {
+          el('feedback').textContent = '';
+          paint(data);
+        }
+      } catch {
+        if (id === update)
+          el('feedback').textContent =
+            'Mini unreachable. Check Tailscale. If the mini joined, the two-minute limit still applies.';
+      }
+    }
+    async function action(id) {
+      if (busy && id !== 'stop') return;
+      busy = true;
+      el(id).disabled = true;
+      try {
+        const r = await fetch('/' + id, {
+          method: 'POST',
+          headers: { ...headers, 'X-Informed': el('consent').checked ? 'yes' : 'no' },
+        });
+        if (!r.ok) throw Error();
+        if (id === 'start' || id === 'clear') el('consent').checked = false;
+      } catch {
+        el('feedback').textContent = 'Could not confirm. Checking the mini…';
+      } finally {
+        busy = false;
+        el(id).disabled = false;
+        await refresh();
+      }
+    }
+    for (const name of ['start', 'stop', 'suggest', 'clear']) el(name).onclick = () => action(name);
+    el('consent').onchange = () => (el('start').disabled = !el('consent').checked || busy);
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) refresh();
+    });
+    async function poll() {
+      if (!document.hidden) await refresh();
+      setTimeout(poll, 1000);
+    }
+    poll();
+  </script>
+</html>
