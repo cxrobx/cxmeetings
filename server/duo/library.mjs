@@ -4,6 +4,8 @@ import { pathToFileURL } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import Database from 'better-sqlite3';
 import { isSessionId } from '../dist/session/ids.js';
+import { detectSignals } from '../dist/present/signals.js';
+import { hideSupersededRollingSummaries } from '../dist/present/replay-actions.js';
 import { SessionStore, pulseFromRow } from '../dist/session/store.js';
 
 // The desktop archive is a receive-only Syncthing replica. It must never be
@@ -44,6 +46,7 @@ export function library(desktop, mobile) {
           'SELECT id, text, timestamp, label, source FROM transcript WHERE redacted=0 ORDER BY timestamp, rowid',
         )
         .all();
+      for (const row of item.segments) row.signals = detectSignals(row.text);
       item.cards = [];
       for (const s of rows('SELECT * FROM coach_suggestion'))
         item.cards.push({
@@ -54,12 +57,27 @@ export function library(desktop, mobile) {
           at: s.createdAt,
         });
       for (const p of rows('SELECT * FROM pulse')) item.cards.push(pulseCard(pulseFromRow(p)));
-      for (const a of rows('SELECT * FROM action WHERE result IS NOT NULL')) {
+      const actions = rows('SELECT * FROM action WHERE result IS NOT NULL');
+      for (const a of hideSupersededRollingSummaries(actions)) {
         try {
           const r = JSON.parse(a.result);
-          const body = [r?.data?.markdown, r?.markdown, r?.summary, r?.data?.answer, r?.data?.text].find(
-            (x) => typeof x === 'string' && x.trim(),
-          );
+          // Reviews put the actual scorecard in an artifact. The summary
+          // field is only a notification. Never forward HTML or file paths.
+          const markdown = Array.isArray(r?.artifacts)
+            ? r.artifacts
+                .filter((a) => a?.type === 'markdown' && typeof a.content === 'string')
+                .map((a) => a.content.trim())
+                .filter(Boolean)
+                .join('\n\n---\n\n')
+            : '';
+          const body = [
+            markdown,
+            r?.data?.markdown,
+            r?.markdown,
+            r?.data?.answer,
+            r?.data?.text,
+            r?.summary,
+          ].find((x) => typeof x === 'string' && x.trim());
           if (body)
             item.cards.push({
               id: a.id,

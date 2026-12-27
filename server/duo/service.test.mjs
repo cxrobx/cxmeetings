@@ -128,6 +128,7 @@ test('native requests require both Serve headers, forbid browser origins and nev
     account: 'meet@example.invalid',
     library: archive,
     sessions: live,
+    appearance: async () => ({ mode: 'dark', tokens: { accent: '255 69 58' }, css: 'ignored' }),
   });
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
@@ -152,10 +153,63 @@ test('native requests require both Serve headers, forbid browser origins and nev
     assert.equal((await fetch(base + '/v1/status', { headers: { ...headers, ...extra } })).status, 403);
   }
   assert.equal((await fetch(base + '/present', { headers })).status, 404);
+  assert.equal((await fetch(base + '/v1/appearance')).status, 403);
+  assert.deepEqual(await (await fetch(base + '/v1/appearance', { headers })).json(), {
+    mode: 'dark',
+    tokens: { accent: '255 69 58' },
+  });
   const request = (body) =>
     fetch(base + '/v1/start', { method: 'POST', headers, body: JSON.stringify(body) });
   assert.equal((await request({ ...params, title: 'a'.repeat(17000) })).status, 413);
   assert.equal((await request({ ...params, informed: false })).status, 409);
   assert.equal((await (await request(params)).json()).active.phase, 'live');
   assert.equal((await (await fetch(base + '/v1/status', { headers })).json()).active.segments.length, 1);
+});
+
+test('Duo replay uses desktop Markdown, hides superseded drafts and tags transcript turns', (t) => {
+  const { desktop, archive } = setup(t);
+  const s = new SessionStore(undefined, desktop);
+  s.createSession('Replay');
+  s.addTranscript({
+    id: randomUUID(),
+    source: 'mic',
+    timestamp: 4,
+    label: 'You',
+    text: 'Can we ship?',
+    duration: 1,
+    wordCount: 3,
+  });
+  s.updateState('ended');
+  s.close();
+  const db = new Database(join(desktop, s.id, 'session.db'));
+  const add =
+    db.prepare(`INSERT INTO action(id,sessionId,type,title,description,state,params,result,createdAt)
+    VALUES(?,?,?,'Test',?,'completed',?,?,1)`);
+  add.run(randomUUID(), s.id, 'summary', 'Draft', '{"_rolling":true}', '{"summary":"old"}');
+  add.run(
+    randomUUID(),
+    s.id,
+    'summary',
+    'Auto-generated end-of-meeting summary',
+    '{}',
+    JSON.stringify({ data: { markdown: '# Notes' } }),
+  );
+  add.run(
+    randomUUID(),
+    s.id,
+    'review',
+    'Review',
+    '{}',
+    JSON.stringify({
+      summary: 'Ready',
+      artifacts: [
+        { type: 'markdown', content: '## Scorecard' },
+        { type: 'html', content: 'ignored' },
+      ],
+    }),
+  );
+  db.close();
+  const meeting = archive.get(s.id);
+  assert.deepEqual(meeting.cards.map((c) => c.body).sort(), ['# Notes', '## Scorecard']);
+  assert.ok(meeting.segments[0].signals.includes('question'));
 });

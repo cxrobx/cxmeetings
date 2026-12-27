@@ -1,307 +1,248 @@
 import SwiftUI
+import WebKit
 
-struct Dashboard: View {
-  @Bindable var store: Store
-  let item: Meeting
+// Use the Mac's actual dashboard shell and stylesheet. The desktop controller
+// depends on privileged localhost endpoints, so only the Duo controller runs.
+// All assets, including the fonts and Markdown parser, ship inside the app.
+struct DashboardPage {
+  let html: String
+  let script: String
+  static let bundled = Result { try DashboardPage() }
+
+  init(bundle: Bundle = .main) throws {
+    func url(_ name: String) throws -> URL {
+      guard let url = bundle.url(forResource: name, withExtension: nil) else {
+        throw CocoaError(.fileNoSuchFile)
+      }
+      return url
+    }
+    func read(_ name: String) throws -> String {
+      try String(contentsOf: url(name), encoding: .utf8)
+    }
+    var fonts = try read("fonts.css")
+    for file in bundle.urls(forResourcesWithExtension: "woff2", subdirectory: nil) ?? [] {
+      let data = try Data(contentsOf: file)
+      fonts = fonts.replacingOccurrences(
+        of: "/vendor/fonts/" + file.lastPathComponent,
+        with: "data:font/woff2;base64," + data.base64EncodedString())
+    }
+    let template = try read("dashboard.html")
+    guard let start = template.range(of: "<body>"),
+      let end = template.range(of: "<script>@@SCRIPT@@</script>"),
+      start.upperBound < end.lowerBound,
+      !fonts.contains("/vendor/fonts/")
+    else { throw CocoaError(.fileReadCorruptFile) }
+    let body = String(template[start.upperBound..<end.lowerBound])
+      .replacingOccurrences(of: #"\s+on\w+="[^"]*""#, with: "", options: .regularExpression)
+    html = try """
+    <!doctype html><html lang="en" data-theme="dark"><head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; font-src data:; base-uri 'none'; form-action 'none'">
+    <style>\(fonts)\n\(read("dashboard.css"))\n\(read("duo.css"))</style>
+    </head><body>\(body)\(read("duo.html"))</body></html>
+    """
+    script = try ["marked.min.js", "purify.min.js", "duo.js"].map(read).joined(separator: "\n;\n")
+  }
+}
+
+private struct Snapshot: Encodable {
+  let online: Bool
+  let offline: String?
+  let account: String?
+  let item: Meeting?
+  let library: [Meeting]
+  let replies: [Card]
+  let command: String?
+  let pending: String?
+  let loading: String?
   let spread: Spread?
-  @State private var pane = 0
-  @State private var search = ""
-  @State private var question = ""
-  @State private var stop = false
-  @State private var clear = false
-  @State private var follow = true
-  @State private var action: CoachAction?
-  var cards: [Card] {
-    var ids = Set<String>()
-    return (store.replies + (item.cards ?? [])).filter { ids.insert($0.id).inserted }
+  let appearance: Appearance?
+  let theme: String?
+
+  @MainActor init(_ store: Store, spread: Spread?) {
+    online = store.online
+    offline = store.offline
+    account = store.status?.account
+    item = store.active ?? store.selected
+    library = item == nil ? store.meetings : []
+    replies = store.replies
+    command = store.command
+    pending = store.questionPending?.rawValue
+    loading = store.loadingID
+    self.spread = spread
+    appearance = store.appearance
+    theme = store.theme
   }
-  var body: some View {
-    VStack(spacing: 0) {
-      if let spread {
-        HStack(spacing: 0) {
-          VStack(alignment: .leading, spacing: 0) {
-            header
-            Divider()
-            transcript
-          }.frame(width: spread.left).background(Color.pane)
-          Color.white.opacity(0.09).frame(width: spread.gap)
-          coach
-        }
+}
+
+@MainActor struct Dashboard: UIViewRepresentable {
+  let store: Store
+  let spread: Spread?
+  @Binding var confirmation: Decision?
+  @Environment(\.openURL) private var openURL
+
+  func makeCoordinator() -> Coordinator { Coordinator(self) }
+  func makeUIView(context: Context) -> WKWebView {
+    let config = WKWebViewConfiguration()
+    config.websiteDataStore = .nonPersistent()
+    let controller = config.userContentController
+    controller.add(context.coordinator, contentWorld: .defaultClient, name: "duo")
+    let view = WKWebView(frame: .zero, configuration: config)
+    view.navigationDelegate = context.coordinator
+    view.isOpaque = false
+    view.scrollView.contentInsetAdjustmentBehavior = .never
+    view.scrollView.keyboardDismissMode = .interactive
+    view.allowsLinkPreview = false
+    do {
+      let page = try DashboardPage.bundled.get()
+      controller.addUserScript(
+        WKUserScript(
+          source: page.script, injectionTime: .atDocumentEnd,
+          forMainFrameOnly: true, in: .defaultClient))
+      view.loadHTMLString(page.html, baseURL: nil)
+    } catch { Task { context.coordinator.failed() } }
+    return view
+  }
+  func updateUIView(_ view: WKWebView, context: Context) {
+    context.coordinator.parent = self
+    let snapshot = Snapshot(store, spread: spread)
+    context.coordinator.update(snapshot, view)
+  }
+  static func dismantleUIView(_ view: WKWebView, coordinator: Coordinator) {
+    view.configuration.userContentController.removeScriptMessageHandler(
+      forName: "duo", contentWorld: .defaultClient)
+    view.navigationDelegate = nil
+  }
+
+  @MainActor final class Coordinator: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
+    var parent: Dashboard
+    private var ready = false
+    private var last: String?
+    private let encoder: JSONEncoder = {
+      let e = JSONEncoder()
+      e.outputFormatting = .sortedKeys
+      return e
+    }()
+    init(_ parent: Dashboard) { self.parent = parent }
+    func failed() {
+      parent.store.displayFailed = true
+      parent.store.error =
+        "The dashboard couldn’t load. Reload to reconnect. A live call may still be recording."
+    }
+    func webView(
+      _ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
+      decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
+    ) {
+      decisionHandler(
+        action.request.url?.absoluteString == "about:blank"
+          && action.targetFrame?.isMainFrame == true ? .allow : .cancel)
+    }
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+      ready = false
+      last = nil
+      if let page = try? DashboardPage.bundled.get() {
+        webView.loadHTMLString(page.html, baseURL: nil)
       } else {
-        header
-        Picker("Dashboard", selection: $pane) {
-          Text("Transcript").tag(0)
-          Text("Coach & cards").tag(1)
-        }.pickerStyle(.segmented).padding(.horizontal, 16).padding(.bottom, 8)
-        if pane == 0 { transcript } else { coach }
+        failed()
       }
-      if item.phase != nil { controls }
     }
-    .confirmationDialog(
-      "Stop transcription and leave on the mini?", isPresented: $stop, titleVisibility: .visible
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+      ready = true
+      update(Snapshot(parent.store, spread: parent.spread), webView)
+    }
+    fileprivate func update(_ snapshot: Snapshot, _ view: WKWebView) {
+      guard ready, let data = try? encoder.encode(snapshot),
+        let value = String(data: data, encoding: .utf8), value != last
+      else { return }
+      last = value
+      view.callAsyncJavaScript(
+        "window.duoUpdate(JSON.parse(value))", arguments: ["value": value],
+        in: nil, in: .defaultClient
+      ) { [weak self] result in
+        if case .failure = result, self?.ready == true { self?.failed() }
+      }
+    }
+
+    func userContentController(
+      _ userContentController: WKUserContentController, didReceive message: WKScriptMessage
     ) {
-      Button("Stop and leave", role: .destructive) { Task { await store.control("stop") } }
-    } message: {
-      Text("Your Duo will stay in Google Meet.")
-    }
-    .confirmationDialog(
-      "Clear the unsaved transcript?", isPresented: $clear, titleVisibility: .visible
-    ) {
-      Button("Clear transcript", role: .destructive) { Task { await store.control("clear") } }
-    }
-    .confirmationDialog(
-      "Use the desktop coach?",
-      isPresented: Binding(get: { action != nil }, set: { if !$0 { action = nil } }),
-      titleVisibility: .visible, presenting: action
-    ) { selected in
-      Button(selected.name) {
-        let text = question
-        if selected == .ask { question = "" }
-        Task { await store.ask(selected, about: item, text: text) }
-      }
-      Button("Cancel", role: .cancel) {}
-    } message: { _ in
-      Text("This sends meeting text to Claude through your subscription. No audio is sent.")
-    }
-  }
-  var header: some View {
-    VStack(alignment: .leading, spacing: 9) {
-      HStack {
-        Text(item.title).font(.title2.bold()).lineLimit(2)
-        Spacer()
-        if !item.transcript.isEmpty {
-          Button {
-            UIPasteboard.general.setItems(
-              [["public.utf8-plain-text": item.transcript]],
-              options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(300)])
-          } label: {
-            Image(systemName: "doc.on.doc").frame(width: 38, height: 40)
-          }.accessibilityLabel("Copy transcript")
+      guard message.frameInfo.isMainFrame,
+        let body = message.body as? [String: Any],
+        let action = body["action"] as? String
+      else { return }
+      let store = parent.store
+      let id = body["id"] as? String
+      switch action {
+      case "refresh":
+        Task {
+          await store.refresh(library: true)
+          await store.loadAppearance()
         }
-      }
-      HStack(spacing: 8) {
-        if item.live {
-          Text(item.paused == true ? "PAUSED" : "● REC").font(.caption.bold()).foregroundStyle(
-            item.paused == true ? Color.orange : Color.signal)
-          TimelineView(.periodic(from: .now, by: 1)) { t in
-            Text(Meeting.clock(t.date.timeIntervalSince(item.start) * 1000)).monospacedDigit()
-          }
-        } else if item.startedAt != nil {
-          Text(item.start.formatted(.dateTime.month().day().year()))
-          if let duration = item.duration { Text("· " + duration) }
+      case "theme":
+        store.theme = store.theme != nil ? nil : (store.light ? "dark" : "light")
+      case "open":
+        guard store.active == nil, let record = store.meetings.first(where: { $0.id == id }) else {
+          return
         }
-        if item.startedAt != nil { Text("· \(item.words) words").monospacedDigit() }
-      }.font(.caption).foregroundStyle(.secondary)
-      if let message = item.message {
-        HStack(spacing: 8) {
-          if item.phase == "joining" || item.phase == "stopping" {
-            ProgressView().controlSize(.small)
-          }
-          Text(message).font(.footnote).foregroundStyle(
-            item.ended || item.heard == true ? Color.secondary : Color.orange)
+        Task { await store.open(record) }
+      case "meet", "start":
+        guard store.active == nil, store.selected == nil, let link = body["link"] as? String else {
+          return
         }
-      }
-      if let n = item.dropped, n > 0 {
-        Text("\(n) audio clips were unreadable. The transcript may have gaps.").font(.caption)
-          .foregroundStyle(.orange)
-      }
-    }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 18).padding(
-      .vertical, 12)
-  }
-  var transcript: some View {
-    let rows = (item.segments ?? []).filter {
-      search.isEmpty || $0.text.localizedCaseInsensitiveContains(search)
-    }
-    return VStack(spacing: 0) {
-      HStack(spacing: 8) {
-        Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-        TextField("Search transcript", text: $search).autocorrectionDisabled()
-        if !search.isEmpty {
-          Button {
-            search = ""
-          } label: {
-            Image(systemName: "xmark.circle.fill")
-          }.accessibilityLabel("Clear search")
+        var draft = Setup(link: link)
+        guard let url = draft.url else {
+          store.error = "Enter a Google Meet link or its 10-letter code."
+          return
         }
-        if item.live {
-          Button {
-            follow.toggle()
-          } label: {
-            Image(
-              systemName: follow ? "arrow.down.to.line.circle.fill" : "arrow.down.to.line.circle"
-            ).font(.title3)
-          }.accessibilityLabel("Follow live transcript")
+        if action == "meet" {
+          parent.openURL(url)
+          return
         }
-      }.padding(.horizontal, 12).frame(minHeight: 43).background(
-        Color.surface, in: .rect(cornerRadius: 11)
-      ).padding(.horizontal, 16).padding(.vertical, 10)
-      ScrollViewReader { reader in
-        ScrollView {
-          if rows.isEmpty {
-            ContentUnavailableView(
-              search.isEmpty ? item.live ? "Waiting for speech" : "No words yet" : "No matches",
-              systemImage: "waveform",
-              description: Text(
-                search.isEmpty && item.live ? "Make sure your mic is on in Google Meet." : ""))
+        guard store.online, store.command == nil,
+          let minutes = body["minutes"] as? Int, [2, 15, 30, 60, 90, 120].contains(minutes)
+        else { return }
+        draft.title = body["title"] as? String ?? ""
+        draft.attendees = body["attendees"] as? String ?? ""
+        draft.agenda = body["agenda"] as? String ?? ""
+        draft.minutes = minutes
+        draft.save = body["save"] as? Bool == true
+        parent.confirmation = .start(draft)
+      default:
+        guard let item = store.active ?? store.selected, item.id == id else { return }
+        switch action {
+        case "back" where store.active == nil:
+          store.selected = nil
+          store.replies = []
+        case "copy":
+          UIPasteboard.general.setItems(
+            [["public.utf8-plain-text": item.transcript]],
+            options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(300)])
+        case "stop" where store.active != nil:
+          if item.live {
+            parent.confirmation = .stop(item.id)
+          } else if item.phase == "joining" {
+            Task { await store.control("stop") }
           }
-          LazyVStack(alignment: .leading, spacing: 21) {
-            ForEach(rows) { row in
-              VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 8) {
-                  Text(row.source == "mic" ? "You" : row.label.isEmpty ? "Meeting" : row.label)
-                    .font(.caption.bold()).foregroundStyle(
-                      row.source == "mic" ? Color.signal : Color.sage)
-                  Text(Meeting.clock(row.timestamp - (item.startedAt ?? 0))).font(
-                    .caption.monospacedDigit()
-                  ).foregroundStyle(.secondary)
-                }
-                Text(row.text).font(.body).lineSpacing(3).textSelection(.enabled).fixedSize(
-                  horizontal: false, vertical: true)
-              }.frame(maxWidth: .infinity, alignment: .leading).id(row.id)
-            }
-          }.padding(.horizontal, 19).padding(.vertical, 10)
-        }
-        .onChange(of: rows.last?.id, initial: true) {
-          if item.live && follow && search.isEmpty, let id = rows.last?.id {
-            reader.scrollTo(id, anchor: .bottom)
-          }
-        }
-        .onChange(of: follow) {
-          if follow, let id = rows.last?.id { reader.scrollTo(id, anchor: .bottom) }
-        }
-        .scrollDismissesKeyboard(.immediately)
-      }
-    }.frame(maxHeight: .infinity, alignment: .top).accessibilityElement(children: .contain)
-      .accessibilityIdentifier("transcriptPane")
-  }
-  var coach: some View {
-    VStack(spacing: 0) {
-      ScrollView {
-        VStack(alignment: .leading, spacing: 14) {
-          HStack {
-            Text("Coach").font(.title2.bold())
-            Spacer()
-            Kicker("Quick actions")
-          }
-          VStack(spacing: 10) {
-            if item.live {
-              Button {
-                action = .suggest
-              } label: {
-                Label(CoachAction.suggest.name, systemImage: CoachAction.suggest.symbol)
-              }.buttonStyle(Primary())
-            }
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 138), spacing: 9)], spacing: 9) {
-              ForEach([CoachAction.checkin, .missed, .wrapup, .summary]) { kind in
-                Button {
-                  action = kind
-                } label: {
-                  HStack(spacing: 7) {
-                    Image(systemName: kind.symbol).foregroundStyle(Color.signal)
-                    Text(kind.name).font(.subheadline.weight(.medium)).minimumScaleFactor(0.85)
-                  }.frame(maxWidth: .infinity, minHeight: 46).background(
-                    Color.surface, in: .rect(cornerRadius: 12))
-                }.buttonStyle(.plain)
-              }
-            }
-          }.disabled(store.questionPending != nil || item.words == 0 || !store.online)
-          if let pending = store.questionPending {
-            HStack {
-              ProgressView()
-              Text(pending.name + "…")
-            }.font(.callout)
-          }
-          if let agenda = item.agenda, !agenda.isEmpty {
-            DisclosureGroup("Agenda") {
-              Text(agenda).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 6)
-            }.padding(14).background(Color.surface, in: .rect(cornerRadius: 12))
-          }
-          if cards.isEmpty {
-            Text(
-              "Suggestions, meeting notes and answers appear here. Each request uses your Claude subscription."
-            ).font(.subheadline).foregroundStyle(.secondary)
-          }
-          ForEach(cards) { card in
-            VStack(alignment: .leading, spacing: 9) {
-              HStack {
-                Kicker(card.type)
-                Spacer()
-                Text(
-                  Date(timeIntervalSince1970: card.at / 1000).formatted(
-                    date: .omitted, time: .shortened)
-                ).font(.caption).foregroundStyle(.secondary)
-              }
-              Text(card.title).font(.headline)
-              Text(card.body).lineSpacing(3).textSelection(.enabled).fixedSize(
-                horizontal: false, vertical: true)
-            }.padding(16).background(Color.surface, in: .rect(cornerRadius: 15))
-          }
-        }.padding(16)
-      }.scrollDismissesKeyboard(.interactively)
-      HStack {
-        TextField("Ask about this meeting", text: $question, axis: .vertical).lineLimit(1...4)
-        Button {
-          action = .ask
-        } label: {
-          Image(systemName: "arrow.up.circle.fill").font(.title).frame(width: 40, height: 42)
-        }
-        .accessibilityLabel("Ask").disabled(
-          store.questionPending != nil
-            || question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || item.words == 0
-            || !store.online)
-      }.padding(.leading, 14).padding(.trailing, 5).padding(.vertical, 4).background(
-        Color.surface, in: .rect(cornerRadius: 17)
-      ).padding(12)
-    }.accessibilityElement(children: .contain).accessibilityIdentifier("coachPane")
-  }
-  var controls: some View {
-    VStack(spacing: 9) {
-      Divider()
-      if item.ended {
-        Text(
-          item.save == true && item.saveError != true && item.words > 0
-            ? "Transcript saved on the mini." : "This result clears after five minutes."
-        ).font(.caption).foregroundStyle(.secondary)
-        Button("Done") {
+        case "clear" where item.ended:
           if (item.save != true || item.saveError == true) && item.words > 0 {
-            clear = true
+            parent.confirmation = .clear(item.id)
           } else {
             Task { await store.control("clear") }
           }
-        }.buttonStyle(.borderedProminent).controlSize(.large).foregroundStyle(.black)
-      } else {
-        HStack(spacing: 8) {
-          if item.live {
-            if let until = item.ends {
-              TimelineView(.periodic(from: .now, by: 1)) { t in
-                Text(Meeting.clock(until - t.date.timeIntervalSince1970 * 1000) + " left").font(
-                  .caption.monospacedDigit()
-                ).foregroundStyle(.secondary)
-              }
-            }
-            Spacer(minLength: 0)
-            let paused = item.paused == true
-            Button {
-              Task { await store.control(paused ? "resume" : "pause") }
-            } label: {
-              if spread == nil {
-                Text(paused ? "Resume" : "Pause").lineLimit(1).minimumScaleFactor(0.8)
-              } else {
-                Label(paused ? "Resume" : "Pause", systemImage: paused ? "play.fill" : "pause.fill")
-              }
-            }.buttonStyle(.bordered).tint(.white)
-          }
-          Button {
-            if item.live { stop = true } else { Task { await store.control("stop") } }
-          } label: {
-            if spread == nil {
-              Text(item.live ? "Stop" : "Cancel").lineLimit(1).minimumScaleFactor(0.8)
-            } else {
-              Label(item.live ? "Stop" : "Cancel", systemImage: "stop.fill")
-            }
-          }.foregroundStyle(.black).buttonStyle(.borderedProminent)
-        }.controlSize(.large).padding(.horizontal, 16)
+        case "pause", "resume":
+          if item.live { Task { await store.control(action) } }
+        case "coach":
+          guard let name = body["kind"] as? String, let kind = CoachAction(rawValue: name),
+            store.questionPending == nil, kind != .suggest || item.live
+          else { return }
+          let text = (body["question"] as? String ?? "").trimmingCharacters(
+            in: .whitespacesAndNewlines)
+          if kind == .ask && text.isEmpty { return }
+          parent.confirmation = .coach(item.id, kind, text)
+        default: break
+        }
       }
-    }.disabled(store.command != nil || item.phase == "stopping").padding(.bottom, 9)
+    }
   }
 }

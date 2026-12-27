@@ -1,0 +1,73 @@
+<!-- Additional controls for the Duo. The surrounding dashboard is server/web/dashboard.html. -->
+<template id="duoSetup">
+  <div class="idle-overlay">
+    <section class="idle-card" id="newSession">
+      <h2>No Active Meeting</h2>
+      <p>Join Google Meet on the Duo first as <strong id="account"></strong>. Keep the call open and return here.</p>
+      <div class="idle-form">
+        <label for="room">Google Meet</label>
+        <div class="meet-row">
+          <input type="url" id="room" autocomplete="off" autocorrect="off" autocapitalize="off"
+            aria-label="Meet link or code" placeholder="Meet link or abc-defg-hij">
+          <button id="meet" class="btn btn-ghost">Open Meet</button>
+        </div>
+        <label for="startTitle">Title</label>
+        <input id="startTitle" maxlength="150" placeholder="Weekly sync, 1:1, etc.">
+        <label for="startAgenda">Agenda</label>
+        <textarea id="startAgenda" rows="2" maxlength="3000" placeholder="One topic per line"></textarea>
+        <label for="startAttendees">Attendees</label>
+        <input id="startAttendees" maxlength="500" placeholder="Chris, Alex, Sam">
+      </div>
+      <div class="options">
+        <label>Auto-stop
+          <select id="limit">
+            <option value="2">2 min test</option><option value="15">15 min</option>
+            <option value="30">30 min</option><option value="60" selected>60 min</option>
+            <option value="90">90 min</option><option value="120">120 min</option>
+          </select>
+        </label>
+        <label><input type="checkbox" id="save"> Save transcript on mini</label>
+      </div>
+      <p id="storage"></p>
+      <button id="join" class="btn btn-green" disabled>Join on the mini</button>
+      <button id="history" class="sessions-link">View Past Sessions</button>
+    </section>
+    <section class="idle-card" id="library" hidden>
+      <h2>Past Sessions</h2>
+      <div class="session-toolbar">
+        <input class="transcript-search" type="search" id="findSession" aria-label="Search meetings" placeholder="Search meetings…">
+        <button class="btn btn-ghost" id="newSessionBtn">New Meeting</button>
+      </div>
+      <div id="sessionListItems"></div>
+    </section>
+  </div>
+</template>
+<template id="duoControls">
+  <div class="quick-actions qa-compact">
+    <input class="quick-actions-input" id="prompt" aria-label="Ask about the meeting" placeholder="Ask about the meeting…" maxlength="1000">
+    <button class="btn btn-green" data-ask="ask">Ask</button>
+    <button class="btn btn-ghost" id="more" aria-expanded="false">More ▾</button>
+  </div>
+  <div class="coach-head">
+    <span class="coach-head-title">Coach</span>
+    <span class="coach-asks">
+      <button class="coach-ask" data-ask="checkin">How am I doing?</button>
+      <button class="coach-ask" data-ask="missed">Missed anything?</button>
+      <button class="coach-ask" data-ask="suggest">Suggest</button>
+    </span>
+  </div>
+</template>
+<div id="moreActions" class="qa-menu" hidden>
+  <button data-ask="checkin">How am I doing?</button>
+  <button data-ask="missed">Missed anything?</button>
+  <button data-ask="wrapup">Wrap-up check</button>
+  <button data-ask="summary">Meeting notes</button>
+</div>
+<div class="duo-notice" id="connection" hidden><span></span><button id="retry" class="btn btn-ghost">Retry</button></div>
+<div class="duo-notice" id="notice" role="status" hidden></div>
+<div id="paneButtons" class="filter-row">
+  <button class="filter-btn active" data-pane="transcript">Transcript</button>
+  <button class="filter-btn" data-pane="main">Coach &amp; cards</button>
+  <button class="filter-btn" data-pane="outline">Outline</button>
+</div>
+<div id="shade" hidden></div>

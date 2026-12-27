@@ -1,6 +1,8 @@
 import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { isSessionId } from '../dist/session/ids.js';
+import { getVaultLook } from '../dist/present/vault-look.js';
+import { detectSignals } from '../dist/present/signals.js';
 import { rehearsal } from './rehearsal.mjs';
 import { actions } from './advice.mjs';
 
@@ -72,6 +74,7 @@ export function sessions({ zen, engine, account, container, library, advise, cap
           source: 'meeting',
           label: 'Meeting',
           duration: 4,
+          signals: detectSignals(text),
           wordCount: text.split(/\s+/).length,
         };
         segments.push(segment);
@@ -139,7 +142,7 @@ export function sessions({ zen, engine, account, container, library, advise, cap
 
 // Native API only. Serve terminates HTTPS, supplies the user and peer address,
 // and forwards to loopback. It is never a proxy to the desktop HTTP server.
-export function api({ owner, devices, host, account, library, sessions }) {
+export function api({ owner, devices, host, account, library, sessions, appearance = getVaultLook }) {
   return createServer(async (req, res) => {
     const end = (code, body = {}) => {
       res.writeHead(code, {
@@ -167,6 +170,10 @@ export function api({ owner, devices, host, account, library, sessions }) {
     };
     try {
       if (req.method === 'GET') {
+        if (req.url === '/v1/appearance') {
+          const { mode, tokens } = await appearance();
+          return end(200, { mode, tokens });
+        }
         if (req.url === '/v1/status') return end(200, state());
         if (req.url === '/v1/library') return end(200, library.list());
         const id = req.url.slice('/v1/library/'.length);

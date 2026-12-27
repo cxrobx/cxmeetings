@@ -27,4 +27,15 @@ final class ClientTests: XCTestCase {
     XCTAssertEqual(layout?.left, 396)
     XCTAssertEqual(layout?.gap, 32)
   }
+
+  @MainActor func testPackagedMacDashboard() throws {
+    let page = try DashboardPage.bundled.get()
+    XCTAssertTrue(page.html.contains("id=\"statPace\""))
+    XCTAssertTrue(page.html.contains("data:font/woff2;base64,"))
+    XCTAssertTrue(page.html.contains("default-src 'none'"))
+    XCTAssertFalse(page.html.contains("onclick="))
+    XCTAssertFalse(page.html.contains("@@SCRIPT@@"))
+    XCTAssertTrue(page.script.contains("window.duoUpdate"))
+    XCTAssertEqual(Spread.resolve(size: CGSize(width: 910, height: 660), fold: nil)?.left, 260)
+  }
 }

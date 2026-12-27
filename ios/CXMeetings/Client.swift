@@ -7,6 +7,7 @@ struct Segment: Codable, Identifiable {
   let timestamp: Double
   let label: String
   let source: String
+  var signals: [String]?
 }
 
 struct Card: Codable, Identifiable {
@@ -38,7 +39,6 @@ struct Meeting: Codable, Identifiable {
   var saveError: Bool?
   var dropped: Int?
 
-  var start: Date { Date(timeIntervalSince1970: (startedAt ?? 0) / 1000) }
   var words: Int {
     (segments ?? []).filter { $0.source != "system" }.reduce(0) {
       $0 + $1.text.split(whereSeparator: { $0.isWhitespace }).count
@@ -49,20 +49,18 @@ struct Meeting: Codable, Identifiable {
   var transcript: String {
     (segments ?? []).map { "\($0.label)  \($0.text)" }.joined(separator: "\n\n")
   }
-  var duration: String? {
-    guard let startedAt, let endedAt else { return nil }
-    return "\(max(1, Int(((endedAt - startedAt) / 60000).rounded()))) min"
-  }
-  static func clock(_ ms: Double) -> String {
-    let seconds = max(0, Int(ms / 1000))
-    return String(format: "%02d:%02d", seconds / 60, seconds % 60)
-  }
+
 }
 
 struct Status: Codable {
   let account: String
   let phase: String
   let active: Meeting?
+}
+
+struct Appearance: Codable {
+  var mode: String?
+  let tokens: [String: String]
 }
 
 struct Setup {
@@ -108,16 +106,7 @@ enum CoachAction: String, CaseIterable, Identifiable {
     case .ask: "Ask"
     }
   }
-  var symbol: String {
-    switch self {
-    case .suggest: "quote.bubble"
-    case .checkin: "waveform.path.ecg"
-    case .missed: "ear"
-    case .wrapup: "flag"
-    case .summary: "doc.text"
-    case .ask: "arrow.up"
-    }
-  }
+
 }
 
 enum ConnectionError: LocalizedError {
@@ -185,7 +174,15 @@ final class Store {
   var command: String?
   var questionPending: CoachAction?
   var refreshing = false
-  var showingSetup = false
+  var appearance: Appearance?
+  var theme: String?
+  var light: Bool { (theme ?? appearance?.mode) == "light" }
+  var displayFailed = false
+  func loadAppearance() async {
+    if let look: Appearance = try? await request("appearance") {
+      appearance = look
+    }
+  }
   var draft = Setup()
   var replies = [Card]()
   private var revision = 0
@@ -205,7 +202,6 @@ final class Store {
       loadingID = nil
     }
     if new.active != nil {
-      showingSetup = false
       draft = Setup()
     }
     status = new
