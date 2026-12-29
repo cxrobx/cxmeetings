@@ -2,6 +2,7 @@ import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import { createInterface } from 'node:readline';
 import { runWarm } from './persistent-claude.js';
+import { isRefusal, resultError } from './refusal.js';
 import { MODEL_CONFIG, cliEffortArgs, type CliEffort } from './model-config.js';
 
 const execFileAsync = promisify(execFile);
@@ -36,7 +37,7 @@ export async function claudeChat(
       });
       if (text && text.trim().length > 0) return text;
     } catch (err) {
-      if (err instanceof Error && err.message === 'Aborted') throw err;
+      if (err instanceof Error && (err.message === 'Aborted' || isRefusal(err.message))) throw err;
       // any other warm failure → cold spawn below
     }
   }
@@ -104,19 +105,22 @@ export async function claudeChat(
       ? stripped.slice(jsonStart, jsonEnd + 1)
       : stripped;
 
+    let parsed: any;
     try {
-      const parsed = JSON.parse(jsonStr);
-      const result = parsed.result ?? parsed.text ?? '';
-      // When stop_reason is error_max_turns, result can be empty string "".
-      // Treat empty/whitespace-only result as missing — don't return it.
-      if (typeof result === 'string' && result.trim().length > 0) {
-        return result;
-      }
-      // Fallback: return the raw JSON so callers can see what happened
-      return jsonStr;
+      parsed = JSON.parse(jsonStr);
     } catch {
       return stripped;
     }
+    const failure = resultError(parsed ?? {});
+    if (failure) throw new Error(failure);
+    const result = parsed?.result ?? parsed?.text ?? '';
+    // When stop_reason is error_max_turns, result can be empty string "".
+    // Treat empty/whitespace-only result as missing — don't return it.
+    if (typeof result === 'string' && result.trim().length > 0) {
+      return result;
+    }
+    // Fallback: return the raw JSON so callers can see what happened
+    return jsonStr;
   } catch (error: any) {
     if (error.code === 'ABORT_ERR' || error.killed) {
       throw new Error('Aborted');
@@ -179,8 +183,16 @@ export async function claudeSuggest(
      * would read the previous transcript too.
      */
     cold?: boolean;
+    /** How long a cold call may take. A long transcript needs more than the default. */
+    timeoutMs?: number;
   },
 ): Promise<string> {
+  const text = await suggest(prompt, systemPrompt, signal, allowedTools, options);
+  if (isRefusal(text)) throw new Error(text.trim().slice(0, 200));
+  return text;
+}
+
+async function suggest(...[prompt, systemPrompt, signal, allowedTools, options]: Parameters<typeof claudeSuggest>): Promise<string> {
   const model = options?.model ?? MODEL_CONFIG.worker;
 
   // Warm fast-path: tool-less suggestions reuse a persistent session (deltas are
@@ -197,7 +209,7 @@ export async function claudeSuggest(
       });
       if (text && text.trim().length > 0) return text;
     } catch (err) {
-      if (err instanceof Error && err.message === 'Aborted') throw err;
+      if (err instanceof Error && (err.message === 'Aborted' || isRefusal(err.message))) throw err;
       // any other warm failure → cold spawn below
     }
   }
@@ -237,7 +249,7 @@ export async function claudeSuggest(
   }
 
   const MAX_STDOUT_BYTES = 10 * 1024 * 1024; // 10MB, matches claudeChat
-  const TIMEOUT_MS = 180_000;
+  const TIMEOUT_MS = options?.timeoutMs ?? 180_000;
 
   return new Promise<string>((resolve, reject) => {
     const child = spawn('claude', args, { env });
@@ -248,6 +260,7 @@ export async function claudeSuggest(
 
     let accumulated = '';
     let finalResult = '';
+    let failure = '';
     let stderr = '';
     let stdoutBytes = 0;
     let settled = false;
@@ -330,6 +343,11 @@ export async function claudeSuggest(
         return;
       }
 
+      if (evt?.type === 'result' && evt.is_error === true) {
+        failure = resultError(evt);
+        return;
+      }
+
       // Final authoritative result from CLI envelope
       if (
         evt?.type === 'result' &&
@@ -347,6 +365,7 @@ export async function claudeSuggest(
 
     child.on('close', (code) => {
       if (settled) return;
+      if (failure) return done(new Error(failure));
       if (code !== 0) {
         done(new Error(`claude CLI exited with code ${code}${stderr.trim() ? ' (see server log)' : ''}`));
         return;

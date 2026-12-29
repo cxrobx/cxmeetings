@@ -16,12 +16,51 @@ struct Card: Codable, Identifiable {
   let title: String
   let body: String
   let at: Double
+  var review: Scorecard?
+}
+
+/// The numbers behind a self-review. A review from an older or newer mini may
+/// lack any of them, and that must never blank the meeting.
+struct Scorecard: Codable {
+  var scores: [String: Double] = [:]
+  var goals: [String] = []
+  var talkRatio: Double?
+  var trend: String?
+  private enum CodingKeys: String, CodingKey { case scores, goals, talkRatio, trend }
+  init(from decoder: Decoder) throws {
+    let box = try decoder.container(keyedBy: CodingKeys.self)
+    scores = ((try? box.decode([String: Double?].self, forKey: .scores)) ?? [:]).compactMapValues { $0 }
+    goals = (try? box.decode([String].self, forKey: .goals)) ?? []
+    talkRatio = try? box.decode(Double.self, forKey: .talkRatio)
+    trend = try? box.decode(String.self, forKey: .trend)
+  }
+}
+
+/// One next step from the notes, whoever owns it.
+struct Step: Codable, Identifiable, Equatable {
+  let id: String
+  let text: String
+  let owner: String
+  let mine: Bool
+  var done: Bool
+  /// What belongs to it, when the notes list that underneath.
+  var parts: [String]?
+}
+
+/// Notes or a review being written again on the mini.
+struct Rewrite: Codable, Equatable {
+  var running = false
+  var error: String?
 }
 
 struct Meeting: Codable, Identifiable {
   let id: String
   let title: String
   let source: String
+  /// Still on the call, or the mini is still writing it up.
+  var open: Bool?
+  /// False for the Mac's own copy, which can only be read here.
+  var editable: Bool?
   var startedAt: Double?
   var endedAt: Double?
   var count: Int?
@@ -29,6 +68,8 @@ struct Meeting: Codable, Identifiable {
   var attendees: String?
   var segments: [Segment]?
   var cards: [Card]?
+  var steps: [Step]?
+  var rewrites: [String: Rewrite]?
   var phase: String?
   var ends: Double?
   var message: String?
@@ -44,6 +85,14 @@ struct Meeting: Codable, Identifiable {
       $0 + $1.text.split(whereSeparator: { $0.isWhitespace }).count
     }
   }
+  /// Nobody can be scored when their own voice isn’t marked: one stream for
+  /// everyone, or a microphone that never picked them up.
+  var mixed: Bool {
+    guard let segments, !segments.isEmpty else { return false }
+    return segments.contains { $0.label == "[Mixed]" } || !segments.contains { $0.source == "mic" }
+  }
+  /// The mini needs about a sentence to work from.
+  var short: Bool { (segments ?? []).reduce(0) { $0 + $1.text.count } < 40 }
   var live: Bool { phase == "live" }
   var ended: Bool { phase == "ended" }
   var transcript: String {
@@ -111,11 +160,19 @@ enum CoachAction: String, CaseIterable, Identifiable {
 
 enum ConnectionError: LocalizedError {
   case forbidden, conflict, unavailable
+  /// Someone saved a newer one since this was opened.
+  case newer
+  /// The mini's own words about what went wrong.
+  case said(String)
+  /// The same words again would only be turned away again.
+  case refused(String)
   var errorDescription: String? {
     switch self {
     case .forbidden: "The mini only accepts your paired Duo. Check the active Tailscale account."
     case .conflict: "The session changed or another request is running. Check the latest status."
+    case .newer: "This was changed on another device."
     case .unavailable: "The mini couldn’t complete that request. Try again."
+    case .said(let words), .refused(let words): words
     }
   }
 }
@@ -151,30 +208,54 @@ struct Mini: Transport {
     config.urlCredentialStorage = nil
     return URLSession(configuration: config, delegate: NoRedirects(), delegateQueue: nil)
   }()
+  private static func url(_ path: String) -> URL {
+    let parts = path.split(separator: "?", maxSplits: 1)
+    var url = URLComponents(
+      url: base.appending(path: String(parts[0])), resolvingAgainstBaseURL: false)!
+    if parts.count == 2 { url.query = String(parts[1]) }
+    return url.url!
+  }
+
+  /// Mail, search and CXTasks can take longer than a read does.
+  private static func patience(_ path: String) -> TimeInterval {
+    if path == "ask" { return 125 }
+    if path == "stop" { return 35 }
+    let slow = ["task/file", "mail-save", "mail-accounts", "follow-up/history"]
+    return slow.contains { path.contains($0) } ? 60 : 10
+  }
+
   func send(_ path: String, body: [String: Any]?) async throws -> Data {
-    var req = URLRequest(url: Self.base.appending(path: path))
+    var req = URLRequest(url: Self.url(path))
     req.setValue("ios-v1", forHTTPHeaderField: "X-CXMeetings")
-    req.timeoutInterval = path == "ask" ? 125 : path == "stop" ? 35 : 10
+    req.timeoutInterval = Self.patience(path)
     if let body {
       req.httpMethod = "POST"
       req.setValue("application/json", forHTTPHeaderField: "Content-Type")
       req.httpBody = try JSONSerialization.data(withJSONObject: body)
     }
     let (data, response) = try await session.data(for: req)
-    switch (response as? HTTPURLResponse)?.statusCode {
+    let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+    if path.hasPrefix("desk/"), [400, 404, 409, 502, 503].contains(code),
+      let reply = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+      let words = reply["error"] as? String ?? (reply["draft"] as? [String: Any])?["error"] as? String
+    {
+      throw code == 400 ? ConnectionError.refused(words) : .said(words)
+    }
+    switch code {
     case 200: return data
     case 403: throw ConnectionError.forbidden
     case 409: throw ConnectionError.conflict
+    case 412: throw ConnectionError.newer
     default: throw ConnectionError.unavailable
     }
   }
 
-  /// A long answer that arrives as one JSON object per line.
+  /// A long answer that arrives as one JSON object per line, bare or as an event stream.
   func lines(_ path: String, body: [String: Any]) -> AsyncThrowingStream<[String: Any], Error> {
     AsyncThrowingStream { continuation in
       let task = Task {
         do {
-          var req = URLRequest(url: Self.base.appending(path: path))
+          var req = URLRequest(url: Self.url(path))
           req.httpMethod = "POST"
           req.timeoutInterval = 300
           req.setValue("ios-v1", forHTTPHeaderField: "X-CXMeetings")
@@ -185,7 +266,8 @@ struct Mini: Transport {
             throw ConnectionError.unavailable
           }
           for try await line in bytes.lines {
-            if let event = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any]
+            let json = line.hasPrefix("data: ") ? line.dropFirst(6) : line[...]
+            if let event = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any]
             {
               continuation.yield(event)
             }

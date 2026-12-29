@@ -42,15 +42,16 @@ struct LiveView: View {
   let open: (Screen) -> Void
   @State private var stopping = false
   @State private var researching = false
-  @State private var chatting = false
+  @State private var asking: Asking?
   @State private var card: LiveCard?
   @Environment(\.palette) private var palette
+  @Environment(\.dynamicTypeSize) private var type
   @Environment(\.accessibilityReduceMotion) private var still
   private var feed: LiveFeed { desk.live }
 
   var body: some View {
     GeometryReader { proxy in
-      if let sides = Sides(proxy, share: 0.4, limit: 352) {
+      if let sides = Sides(proxy, share: 0.4, limit: 352, type: type) {
         HStack(spacing: 0) {
           VStack(alignment: .leading, spacing: 0) {
             status(short: false).padding(.leading, 28).padding(.trailing, 20)
@@ -63,7 +64,8 @@ struct LiveView: View {
           } else {
             palette.line.frame(width: 0.7).ignoresSafeArea()
           }
-          ScrollView { coach(wide: true).padding(.horizontal, 26).padding(.vertical, 20) }
+          // Half folded, this side is as narrow as the closed Duo.
+          ScrollView { coach(wide: true, roomy: !sides.folded).padding(.horizontal, 26).padding(.vertical, 20) }
             .frame(maxWidth: .infinity)
         }
       } else if let fold = tabletop(proxy) {
@@ -101,7 +103,7 @@ struct LiveView: View {
       Text("Your Duo stays in Google Meet. CXMeetings will finish the notes and review.")
     }
     .sheet(isPresented: $researching) { AskSheet(feed: feed) }
-    .sheet(isPresented: $chatting) { ChatSheet(session: nil) }
+    .sheet(item: $asking) { ChatSheet(desk: desk, session: $0.session, live: true, about: $0.quote) }
     .sheet(item: $card) { item in
       CardSheet(card: feed.cards.first { $0.id == item.id } ?? item, session: nil)
     }
@@ -120,7 +122,7 @@ struct LiveView: View {
   @ToolbarContentBuilder private var controls: some ToolbarContent {
     ToolbarItemGroup(placement: .topBarTrailing) {
       Button("Research", systemImage: "magnifyingglass") { researching = true }
-      Button("Chat", systemImage: "bubble") { chatting = true }
+      Button("Chat", systemImage: "bubble") { chat() }.disabled(desk.capture.sessionId == nil)
       Menu("More", systemImage: "ellipsis") {
         Button("How am I doing?", systemImage: "gauge.with.needle") { feed.ask("checkin") }
         Button("Summarize so far", systemImage: "text.alignleft") { feed.run("summary") }
@@ -134,8 +136,8 @@ struct LiveView: View {
             isOn: Binding(get: { feed.factcheck }, set: { feed.toggle("factcheck", $0) }))
         }
         Section {
-          Button("Full workspace", systemImage: "macwindow") { open(.workspace(nil, "")) }
-          Button("Settings", systemImage: "gearshape") { open(.workspace(nil, "settings")) }
+          Button("Open the Mac dashboard", systemImage: "macwindow") { open(.workspace(nil)) }
+          Button("Settings", systemImage: "gearshape") { open(.settings) }
         }
       }
     }
@@ -187,7 +189,7 @@ struct LiveView: View {
     return nil
   }
 
-  private func coach(wide: Bool) -> some View {
+  private func coach(wide: Bool, roomy: Bool? = nil) -> some View {
     VStack(alignment: .leading, spacing: 0) {
       HStack {
         Text("Say next").font(.smallStrong).foregroundStyle(palette.accent)
@@ -202,7 +204,7 @@ struct LiveView: View {
       VStack(spacing: 10) {
         if let pulse = feed.pulse, pulse.asked || pulse.mode != "pulse" { PulseCard(pulse: pulse) { feed.dismissPulse() } }
         ForEach(feed.waiting) { item in
-          ApprovalCard(card: item, wide: wide) { feed.decide(item, $0) }
+          ApprovalCard(card: item, wide: roomy ?? wide) { feed.decide(item, $0) }
         }
         ForEach(feed.working.reversed()) { item in
           Button { card = item } label: { CardRow(card: item, started: feed.started) }
@@ -262,14 +264,17 @@ struct LiveView: View {
   }
 
   private var prompts: some View {
-    ScrollView(.horizontal) {
-      HStack(spacing: 8) {
-        prompt(feed.say == nil ? "Suggest" : "Another", "suggest") { feed.suggestLine() }
-        prompt("Missed anything?", "missed") { feed.ask("missed") }
-        prompt("Wrap up", "wrapup") { feed.ask("closeout") }
+    let more = prompt(feed.say == nil ? "Suggest" : "Another", "suggest") { feed.suggestLine() }
+    let missed = prompt("Missed anything?", "missed") { feed.ask("missed") }
+    let close = prompt("Wrap up", "wrapup") { feed.ask("closeout") }
+    return ViewThatFits(in: .horizontal) {
+      HStack(spacing: 8) { more; missed; close }
+      VStack(alignment: .leading, spacing: 8) {
+        HStack(spacing: 8) { more; close }
+        missed
       }
+      VStack(alignment: .leading, spacing: 8) { more; missed; close }
     }
-    .scrollIndicators(.hidden).scrollClipDisabled()
   }
 
   private func prompt(_ label: String, _ kind: String, action: @escaping () -> Void) -> some View {
@@ -310,11 +315,24 @@ struct LiveView: View {
           }
         }
         .padding(.vertical, 9).frame(maxWidth: .infinity, alignment: .leading)
-        .textSelection(.enabled)
+        .contentShape(.rect)
+        .contextMenu {
+          if line.source != "system" {
+            Button("Ask about this", systemImage: "bubble") {
+              chat(Quote(label: stamp(line), text: line.text))
+            }
+            Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = line.text }
+          }
+        }
         .transition(.opacity)
       }
     }
     .animation(still ? nil : .easeOut(duration: 0.25), value: feed.segments.last?.id)
+  }
+
+  /// The chat belongs to this call, even if the next one starts while it is open.
+  private func chat(_ quote: Quote? = nil) {
+    if let session = desk.capture.sessionId { asking = Asking(session: session, quote: quote) }
   }
 
   private func stamp(_ line: Segment) -> String {
@@ -422,7 +440,8 @@ private struct PulseCard: View {
           Text(pulse.heading).font(.strong).foregroundStyle(palette.text)
           Spacer()
           Button("Dismiss", systemImage: "xmark", action: dismiss).labelStyle(.iconOnly)
-            .foregroundStyle(palette.faint).frame(width: 44, height: 28, alignment: .trailing)
+            .foregroundStyle(palette.faint).buttonStyle(TapButton(edge: .trailing))
+            .padding(.vertical, -8)
         }
         if !pulse.read.isEmpty {
           Text(pulse.read).font(.small).foregroundStyle(palette.secondary).lineSpacing(2)

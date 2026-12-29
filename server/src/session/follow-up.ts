@@ -7,12 +7,18 @@ import { readTaskDrafts } from '../chat/tasks.js';
 
 export type Meeting = { title: string; startedAt: number; attendees: string; state: string };
 export type Edits = Pick<Item, 'owner' | 'text' | 'due' | 'resolved' | 'kind'> & { hidden: boolean };
-type Saved = {
+export type Saved = {
   pinned?: Record<string, { turn: string; quote: string }>;
   amendments: Amendment[];
   edits: Record<string, Partial<Edits>>;
   drafts: Record<string, string>;
   email?: string;
+  /** Counts every save of the email, and names the editor that made the last one. */
+  emailRev?: number;
+  emailBy?: string;
+  emailSeq?: number;
+  /** What that save held. An older Mac app edits the email without counting. */
+  emailSum?: string;
   envelope?: Envelope;
   mailReceipt?: Receipt;
   mailPending?: boolean;
@@ -50,10 +56,42 @@ function readSaved(db: Database.Database): Saved {
   return { edits: {}, amendments: [], drafts: {} };
 }
 
+const emailSum = (s: Saved) =>
+  digest({ account: '', subject: '', to: '', ...s.envelope, text: s.email ?? '' });
+
+/**
+ * The email's current save. An older Mac app saves without counting, so its
+ * words make the number: two such saves in a row are two different ones.
+ */
+export function emailRev(s: Saved): number {
+  const counted = s.emailRev ?? 0;
+  const sum = emailSum(s);
+  if (s.emailSum ? s.emailSum === sum : s.email == null && !s.envelope) return counted;
+  return counted + 1 + parseInt(sum.slice(0, 8), 16);
+}
+
+export function keepEmail(s: Saved, text: string, fields: Envelope | null, by: string, seq: number): number {
+  const rev = emailRev(s) + 1;
+  s.email = text;
+  if (fields) s.envelope = fields;
+  Object.assign(s, { emailRev: rev, emailBy: by, emailSeq: seq, emailSum: emailSum(s) });
+  return rev;
+}
+
 export function mailReceipt(dir: string) {
   const db = new Database(join(dir, 'session.db'), { readonly: true, timeout: 200 });
   try {
     return readSaved(db).mailReceipt;
+  } finally {
+    db.close();
+  }
+}
+
+/** The task draft already made for one next step or tracked item. */
+export function linkedDraft(dir: string, ref: string): string | undefined {
+  const db = new Database(join(dir, 'session.db'), { readonly: true, timeout: 200 });
+  try {
+    return readSaved(db).drafts[ref];
   } finally {
     db.close();
   }
@@ -82,7 +120,10 @@ export function board(dir: string) {
     return {
       meeting,
       email: saved.email,
+      emailRev: emailRev(saved),
+      emailBy: emailRev(saved) === saved.emailRev ? saved.emailBy : undefined,
       envelope: saved.envelope,
+      made: saved.drafts,
       mailReceipt: saved.mailReceipt,
       mailPending: saved.mailPending,
       mailChanges: !!saved.mailReceipt && !!saved.envelope &&

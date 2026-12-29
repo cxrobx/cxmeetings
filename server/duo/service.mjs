@@ -152,6 +152,8 @@ export function api({
   appearance = getVaultLook,
   dashboard,
   home,
+  rewrite,
+  recording = () => false,
 }) {
   function trusted(req) {
     const one = (key) => (req.headersDistinct[key]?.length === 1 ? req.headers[key] : undefined);
@@ -218,14 +220,22 @@ export function api({
         const id = req.url.slice('/v1/library/'.length);
         if (req.url.startsWith('/v1/library/') && isSessionId(id)) {
           const item = library.get(id);
-          return item ? end(200, item) : end(404);
+          return item
+            ? end(200, {
+                ...item,
+                // Still on the call, or still writing it up.
+                open: recording(id),
+                ...(home && { steps: home.steps(item) }),
+                ...(rewrite && { rewrites: rewrite.of(id) }),
+              })
+            : end(404);
         }
         return end(404);
       }
       if (
         req.method !== 'POST' ||
         one('content-type') !== 'application/json' ||
-        !/^\/v1\/(start|pause|resume|clear|stop|ask|promise|desktop\/start|desktop\/stop)$/.test(req.url)
+        !/^\/v1\/(start|pause|resume|clear|stop|ask|promise|rewrite|desktop\/start|desktop\/stop)$/.test(req.url)
       )
         return end(404);
       const parts = [];
@@ -248,6 +258,7 @@ export function api({
       }
       if (req.url === '/v1/desktop/stop') return end(dashboard?.meet.stop(params.id) ? 200 : 409);
       if (dashboard && dashboard.meet.status().phase !== 'idle') return end(409);
+      if (req.url === '/v1/rewrite') return end(rewrite?.start(params.id, params.kind) ? 200 : 409);
       if (req.url === '/v1/ask') {
         const cancel = new AbortController();
         res.once('close', () => cancel.abort());

@@ -69,7 +69,7 @@
 | GET | `/debug` | Server metrics and diagnostics |
 | GET | `/transcript` | Live session transcript (refresh persistence) |
 | GET | `/settings` | Effective settings + shareTranscript state |
-| POST | `/settings` | Persist + apply settings (`evalCadenceMs, suggestionTtlMs, monitorDefaults, retentionDays, summaryAutoWrite, matchVaultAppearance, showFilterBar, shareTranscript`); unknown fields reported in `ignored` |
+| POST | `/settings` | Persist + apply settings (`evalCadenceMs, suggestionTtlMs, monitorDefaults, retentionDays, summaryAutoWrite, matchVaultAppearance, showFilterBar, shareTranscript`); unknown fields reported in `ignored`. The Duo's native screens may change only the first three, `summaryAutoWrite` and `matchVaultAppearance` (400 for the rest) |
 | GET | `/projects` | Scan `~/Projects/**/CLAUDE.md` for project pickers |
 | GET | `/calendar/upcoming` | Upcoming meetings from cxmail's invite DB (read-only; `{ meetings: [] }` when absent) |
 | GET | `/coach/standing-goals` | Goals the last five self-reviews keep repeating, with evidence; pre-fills the start form's private goals (`{ goals: [] }` with no pattern yet) |
@@ -84,7 +84,7 @@
 | GET | `/present/follow-up/board?session=<uuid>` | Meeting, tracked items with evidence and linked draft status, and saved email if any. Read-only, including on old sessions. |
 | POST | `/present/follow-up/{pin,edit}?session=<uuid>` | JSON with kind, text, owner, due, resolved and hidden. Edit takes an item id and optional changed field names. Pin takes a transcript turn id and an exact quote. Returns the updated board. |
 | POST | `/present/follow-up/draft?session=<uuid>` | An open commitment id creates an editable chat draft or returns the existing message id. Filing remains a separate user action. |
-| POST | `/present/follow-up/email?session=<uuid>` | Save text locally, up to 16,000 characters. |
+| POST | `/present/follow-up/email?session=<uuid>` | Save text locally, up to 16,000 characters. Optional `rev` (the save this edit started from: the board's `emailRev`, or the last reply's `rev`), `by` (this editor's own id) and `seq` (its own count). 412 when another editor saved since (an older Mac app's uncounted edit too), when one of its own later saves already landed, or when `rev` is missing and a counted save exists. The reply carries the new `rev`. `mail-save` takes the same three, and gives 412 when the CXMail draft itself was updated from another device. |
 | POST | `/present/follow-up/history?session=<uuid>` | Send an empty JSON object to look up matching local sources. Returns references with excerpts. |
 | POST | `/present/follow-up/event?session=<uuid>` | Allowlisted verb and surface plus optional UUID. Writes a session-local `ui.interaction` event. |
 | GET | `/present/actions` / `/present/transcript` / `/present/sessions` | Dashboard data (live or `?session=<id>` replay) |
@@ -100,11 +100,11 @@
 | GET | `/present/events` | SSE fallback (replay only; suggested/running/completed) |
 | POST | `/present/ask` | Highlight-to-ask (SSE token stream) |
 | GET | `/present/chat?session=<uuid>` | The meeting chat's thread, oldest first `{ sessionId, messages, busy }` (`sessionId: null` with no meeting). An answer the server lost mid-stream reads as `error` |
-| POST | `/present/chat?session=<uuid>` | Ask the meeting chat. Body `{ text, attachments? }`: up to 6 of `{ kind: quote\|card\|tab\|pulse\|answer, label, text, context?, actionId?, tabIndex? }` (a `tab` is filled from the session's `prep.json` by `tabIndex`, never from `text`). Streams this turn as SSE, `event: message` (the question, then the answer's start and end) and `event: delta` (`{id, seq, text}`); the same events go out over the WebSocket. 400 empty, 404 no such meeting, 409 no meeting at all. Closing the response does not stop the answer |
+| POST | `/present/chat?session=<uuid>` | Ask the meeting chat. Body `{ text, attachments?, id? }` (`id`, a UUID, becomes the question's id; asking with one already in the thread is a 409, so a retry after a lost answer never asks twice): up to 6 of `{ kind: quote\|card\|tab\|pulse\|answer, label, text, context?, actionId?, tabIndex? }` (a `tab` is filled from the session's `prep.json` by `tabIndex`, never from `text`). Streams this turn as SSE, `event: message` (the question, then the answer's start and end) and `event: delta` (`{id, seq, text}`); the same events go out over the WebSocket. 400 empty, 404 no such meeting, 409 no meeting at all. Closing the response does not stop the answer |
 | POST | `/present/chat/cancel?session=<uuid>` | Stop that meeting's queued or streaming answers `{ cancelled: n }` |
-| POST | `/present/chat/task/file?session=<uuid>` | File a task draft into CXTasks: the user's approval (`chat/tasks.ts`, `cxtasks/client.ts`). Body `{ draftId, title?, body?, priority?: 0-3, due?: 'YYYY-MM-DD'\|'' }` (the edits win over the draft). `{ draft }`, 200 filed (`taskRef`, `taskId`), 502 CXTasks refused or failed (`draft.state: 'error'`, `draft.error`); 404 no such draft, 409 already filed, filing or dismissed. The message holding it goes out as `chat.message` at `filing` and at the end |
+| POST | `/present/chat/task/file?session=<uuid>` | File a task draft into CXTasks: the user's approval (`chat/tasks.ts`, `cxtasks/client.ts`). Body `{ draftId, title?, body?, priority?: 0-3, due?: 'YYYY-MM-DD'\|'' }` (the edits win over the draft). `{ draft }`, 200 filed (`taskRef`, `taskId`), 502 CXTasks refused or failed (`draft.state: 'error'`, `draft.error`). CXTasks is searched for the draft's id first, so filing again after a lost answer returns the task it already made, and nothing is filed when that search fails. `draft.elsewhere` is true when another copy of the meeting filed it, so the task may say something else; 404 no such draft, 409 already filed, filing or dismissed. The message holding it goes out as `chat.message` at `filing` and at the end |
 | POST | `/present/chat/task/dismiss?session=<uuid>` | Drop a draft `{ draft }` (409 once filed) |
-| POST | `/present/chat/task/pulse?session=<uuid>` | Draft a pulse item, no model involved. Body `{ text, why? }`. `{ message }`: a new assistant turn (`via: 'pulse'`) carrying the draft, also broadcast |
+| POST | `/present/chat/task/pulse?session=<uuid>` | Draft a pulse item, no model involved. Body `{ text, why?, ref? }`. `ref` is the item's own id (8 to 80 letters, digits, `.`, `_` or `-`; 400 otherwise). The same `ref` returns the draft it already made, unless that one was dismissed. `{ message }`: a new assistant turn (`via: 'pulse'`) carrying the draft, also broadcast |
 | POST | `/present/review` | On-demand Opus self-review for a session |
 | GET | `/vendor/*` | Vendored dashboard assets (marked/DOMPurify/hljs/fonts) |
 | POST | `/transcribe` | **Gated legacy path** — 410 unless `COPILOT_ENABLE_HTTP_TRANSCRIBE=1` (bypasses dedup + stitcher) |
@@ -121,4 +121,4 @@ Each session stores data at `~/.meeting-copilot/sessions/<uuid>/`:
 | `published.json` | Links published from this session's cards, by action id (`revokedAt` once taken down). Every publish and revoke is also appended to the global `~/.meeting-copilot/published.jsonl` ledger |
 | `prep.json` | The prep the session started from: a staged prep (moved here from `~/.meeting-copilot/staged/`) or the Prep button's brief (`origin: "form"`) |
 
-Server settings persist at `~/.meeting-copilot/settings.json` (file > env > defaults).
+Server settings persist at `~/.meeting-copilot/settings.json` (file > env > defaults). `retentionDays` defaults to 90, and to 3650 on the Duo host, whose copy of a meeting can be the only one.

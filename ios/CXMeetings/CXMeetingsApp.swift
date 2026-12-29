@@ -20,10 +20,10 @@ struct Spread: Equatable, Encodable {
 }
 
 enum Screen: Hashable {
-  case library
-  case meeting(String)
-  /// A past meeting, or the live one, in the desktop dashboard.
-  case workspace(String?, String)
+  case library, settings
+  case meeting(String, pane: MeetingView.Pane = .notes)
+  /// A past meeting, or the live one, in the Mac dashboard.
+  case workspace(String?)
 }
 
 @main struct CXMeetingsApp: App {
@@ -101,7 +101,7 @@ private struct Main: View {
     NavigationStack(path: $path) {
       Group {
         switch desk.capture.phase {
-        case "idle": HomeView(desk: desk, open: { path.append($0) }, simple: { simple = true })
+        case "idle": HomeView(desk: desk) { path.append($0) }
         case "live": LiveView(desk: desk) { path.append($0) }
         default: JoiningView(desk: desk, title: desk.live.title)
         }
@@ -112,9 +112,11 @@ private struct Main: View {
       .navigationDestination(for: Screen.self) { screen in
         switch screen {
         case .library: LibraryView(desk: desk) { path.append($0) }
-        case .meeting(let id): MeetingView(id: id, desk: desk) { path.append($0) }
-        case .workspace(let id, let pane):
-          DesktopWorkspace(session: id, pane: pane, simple: $simple)
+        case .settings:
+          SettingsView(desk: desk, open: { path.append($0) }, simple: { simple = true })
+        case .meeting(let id, let pane):
+          MeetingView(id: id, pane: pane, desk: desk) { path.append($0) }
+        case .workspace(let id): DesktopWorkspace(session: id, simple: $simple)
         }
       }
     }
@@ -157,7 +159,9 @@ private struct Main: View {
         guard !Task.isCancelled else { return }
         await desk.check()
         turns += 1
-        if desk.capture.idle && turns % 10 == 0 { await desk.loadHome() }
+        if desk.capture.idle && desk.offline == nil && (turns % 10 == 0 || !desk.current) {
+          await desk.loadHome()
+        }
       }
     }
   }

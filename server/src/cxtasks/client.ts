@@ -67,7 +67,22 @@ export function dueDateToIso(date: string): string | null {
   return d.toISOString();
 }
 
-export function cxtasksFiler(bin: string = process.env.COPILOT_CXTASKS_MCP_BIN || CXTASKS_MCP_BIN): TaskFiler {
+const installed = () => process.env.COPILOT_CXTASKS_MCP_BIN || CXTASKS_MCP_BIN;
+
+/** The task whose notes carry this marker, if CXTasks has one. */
+export type TaskFinder = (marker: string) => Promise<FiledTask | null>;
+
+/** The first hit of search_tasks' printout: "- [T232] Title — [todo]", then "  id: …". */
+export function parseFound(text: string): FiledTask | null {
+  const m = /^- \[(T\d+)\] .*\n\s+id: ([0-9a-f-]{36})\s*$/m.exec(text);
+  return m ? { ref: m[1]!, id: m[2]! } : null;
+}
+
+export function cxtasksFinder(bin: string = installed()): TaskFinder {
+  return async (marker) => parseFound(await localTool(bin, 'search_tasks', { query: marker, limit: 1 }, 10_000));
+}
+
+export function cxtasksFiler(bin: string = installed()): TaskFiler {
   return (task) => fileViaMcp(bin, fileTaskArgs(task));
 }
 

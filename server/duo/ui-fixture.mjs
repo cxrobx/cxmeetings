@@ -37,6 +37,7 @@ const { dashboard } = await import('./dashboard.mjs');
 const { api } = await import('./service.mjs');
 const { library } = await import('./library.mjs');
 const { home: page } = await import('./home.mjs');
+const { rewrites } = await import('./rewrite.mjs');
 const desktop = desktopForDuo();
 const record = new SessionStore();
 record.createSession('Launch planning', [], 'Review the prototype', 'Alex');
@@ -109,8 +110,165 @@ record.addTranscript({
   duration: 2,
   wordCount: 3,
 });
+const talk = [
+  ['mic', 'Then the last thing is who signs off on the final color.'],
+  ['meeting', 'Honestly I do not know. Dana might have an opinion.'],
+  ['mic', 'Could we ask Dana today, so it does not hold up the box?'],
+  ['meeting', 'I can ask, but she is out until Wednesday.'],
+  ['mic', 'Wednesday is fine if the box order can wait one day.'],
+  ['meeting', 'It can. The printer needs two days, not three.'],
+  ['mic', 'And does the box fit the lift? Someone raised that last time.'],
+  ['meeting', 'Nobody measured it. I will check on Friday when the bicycle comes.'],
+];
+talk.forEach(([source, text], i) =>
+  record.addTranscript({
+    id: randomUUID(),
+    text,
+    source,
+    label: source === 'mic' ? '[You]' : '[Mixed]',
+    timestamp: Date.now() + 60000 + i * 14000,
+    duration: 4.2,
+    wordCount: text.split(' ').length,
+  }),
+);
+const reviewID = randomUUID();
+record.addAction({
+  id: reviewID,
+  type: 'review',
+  title: 'Self-Review: Launch planning',
+  description: '',
+  triggerQuote: '',
+  state: 'completed',
+  createdAt: Date.now(),
+  params: {},
+});
+record.updateAction(reviewID, {
+  state: 'completed',
+  completedAt: Date.now(),
+  result: {
+    success: true,
+    summary: 'Review ready',
+    data: {
+      scores: { clarity: 4, decisiveness: 3, concision: 2 },
+      goals: [
+        'Name the person who signs off before you move to the next topic.',
+        'Say the ask first, then the reason. Two sentences are enough.',
+      ],
+      talkRatio: 0.44,
+      trend: 'Clarity 3→4 ↑ · Decisiveness 3→3 → · Concision 3→2 ↓ (vs "Kickoff", 4 prior reviews)',
+    },
+    artifacts: [
+      {
+        type: 'markdown',
+        title: 'Self-Review',
+        content:
+          '> **Trend vs last meeting:** Clarity 3→4 ↑ · Decisiveness 3→3 → · Concision 3→2 ↓ (vs "Kickoff", 4 prior reviews)\n\n## Self-Review: Launch planning\n\n### Strengths\n\n- You turned a vague worry into a date: "Then we can test it the same afternoon."\n- You kept the test small, with **two people** and an hour.\n\n### Areas to improve\n\n- The color question ended without an owner. Try: "Dana, can you decide by Wednesday?"\n\n### Scores\n- **Clarity:** 4/5. The plan for Friday was easy to repeat back.\n- **Decisiveness:** 3/5. You set the test, but left the color open.\n- **Concision:** 2/5 — the lift came up twice before anyone could answer.\n\n### Next-meeting goals\n1. Name the person who signs off before you move to the next topic.\n2. Say the ask first, then the reason. Two sentences are enough.',
+      },
+    ],
+  },
+});
 record.updateState('ended');
 record.close();
+// Two days ago. The dropped-connection test files and writes on this one, so the
+// others always find theirs untouched.
+const printed = new SessionStore();
+printed.createSession('Print run', [], '', 'Dana');
+for (const [i, text] of [
+  'The printer can start on Monday if we settle the paper today.',
+  'Then let us take the heavier one and check the first sheet together.',
+  'Good. I will book the slot this afternoon.',
+].entries())
+  printed.addTranscript({
+    id: randomUUID(),
+    text,
+    source: i === 1 ? 'mic' : 'meeting',
+    label: i === 1 ? '[You]' : '[Mixed]',
+    timestamp: Date.now() - 2 * 86400000 + i * 20000,
+    duration: 4.2,
+    wordCount: 12,
+  });
+const printID = randomUUID();
+printed.addAction({
+  id: printID,
+  type: 'summary',
+  title: 'Meeting Summary: Print run',
+  description: '',
+  triggerQuote: '',
+  state: 'completed',
+  createdAt: Date.now(),
+  params: {},
+});
+printed.updateAction(printID, {
+  state: 'completed',
+  completedAt: Date.now(),
+  result: {
+    success: true,
+    summary: 'The heavier paper, starting Monday.',
+    data: {},
+    artifacts: [
+      {
+        type: 'markdown',
+        title: 'Notes',
+        content:
+          '# Print run\n\n## Decisions\n\nThe heavier paper, starting Monday.\n\n## Action Items\n\n- [ ] **You:** Approve the first sheet with Dana\n- [ ] **Dana:** Book the slot at the printer',
+      },
+    ],
+  },
+});
+printed.updateState('ended');
+printed.close();
+// Weeks ago, and Claude was at its limit when it ended.
+const missed = new SessionStore();
+missed.createSession('Vendor call', [], '', 'Priya');
+for (const [i, text] of [
+  'We can hold that price until the end of the month if you confirm the quantity.',
+  'Two hundred units, and we need the first half before the fifteenth.',
+  'That works. I will send the order form tomorrow.',
+].entries())
+  missed.addTranscript({
+    id: randomUUID(),
+    text,
+    source: 'meeting',
+    label: '[Mixed]',
+    timestamp: Date.now() - 40 * 86400000 + i * 20000,
+    duration: 4.2,
+    wordCount: 12,
+  });
+const limitID = randomUUID();
+missed.addAction({
+  id: limitID,
+  type: 'summary',
+  title: 'Meeting Summary: Vendor call',
+  description: '',
+  triggerQuote: '',
+  state: 'completed',
+  createdAt: Date.now(),
+  params: {},
+});
+missed.updateAction(limitID, {
+  state: 'completed',
+  completedAt: Date.now(),
+  result: {
+    success: true,
+    summary: 'Meeting notes generated',
+    data: {},
+    artifacts: [{ type: 'markdown', title: 'Notes', content: "You've hit your session limit · resets 3:20pm" }],
+  },
+});
+missed.updateState('ended');
+missed.close();
+{
+  const { default: Database } = await import('better-sqlite3');
+  for (const [{ id }, days, minutes] of [
+    [missed, 40, 25],
+    [printed, 2, 18],
+  ]) {
+    const db = new Database(join(base, 'duo-sessions', id, 'session.db'));
+    const at = Date.now() - days * 86400000;
+    db.prepare('UPDATE session SET startedAt=?, endedAt=?').run(at, at + minutes * 60000);
+    db.close();
+  }
+}
 const host = '127.0.0.1:17897';
 const { AgendaTracker } = await import('../dist/intelligence/agenda.js');
 const { ReviewWorker } = await import('../dist/workers/review.js');
@@ -264,6 +422,21 @@ const invite = {
 const past = library(join(base, 'sessions'), join(base, 'duo-sessions'));
 const quiet = process.env.CX_FIXTURE_EMPTY === '1';
 const workspace = dashboard({ desktop: connect, meet, host });
+// Claude's part of a rewrite, slow enough to see.
+const wrote = (content) => async () => {
+  await new Promise((r) => setTimeout(r, 3000));
+  return { success: true, data: { mixed: true }, summary: 'Done', artifacts: [{ type: 'markdown', content }] };
+};
+const rewrite = rewrites({
+  root: join(base, 'duo-sessions'),
+  workers: {
+    summary: wrote(
+      '# Vendor call\n\n## Decisions\n\nTwo hundred units at the current price.\n\n## Action Items\n\n- [ ] Send the order form\n- [ ] Confirm these with the warehouse:\n  - First half before the fifteenth\n  - Loading dock hours',
+    ),
+    review: wrote('> Mixed audio. Personal scores and talk share are unavailable.\n\n## Outcomes\n\nThe price and quantity are settled.'),
+  },
+});
+const recording = (id) => desktop.active && id === desktop.id;
 // The real gateway, with the tailnet's proof of owner and device filled in.
 const web = api({
   owner: 'owner',
@@ -273,6 +446,8 @@ const web = api({
   library: past,
   sessions: { snapshot: () => ({ phase: 'idle' }) },
   dashboard: workspace,
+  rewrite,
+  recording,
   home: page({
     library: past,
     account: 'duo@example.invalid',
@@ -315,7 +490,24 @@ function admit(req) {
   if (req.headers.referer) req.headers.referer = req.headers.referer.replace('http://', 'https://');
   return true;
 }
-const front = createServer((req, res) => (admit(req) ? web.emit('request', req, res) : res.destroy()));
+// The tests turn the network off (down), or lose only the answers (deaf), for
+// every address or the ones that contain ?only.
+let net = 'up';
+let only = '';
+const front = createServer((req, res) => {
+  if (req.url.startsWith('/_net/')) {
+    [net, only = ''] = req.url.slice(6).split('?');
+    return res.end();
+  }
+  const hit = req.url.includes(only);
+  if ((net === 'down' && hit) || !admit(req)) return res.destroy();
+  if (net === 'deaf' && hit)
+    res.writeHead = () => {
+      req.socket.destroy();
+      return res;
+    };
+  web.emit('request', req, res);
+});
 front.on('upgrade', (req, socket, head) =>
   admit(req) ? web.emit('upgrade', req, socket, head) : socket.destroy(),
 );

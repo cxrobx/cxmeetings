@@ -73,6 +73,7 @@ const { meeting } = await import('./meeting.mjs');
 const { dashboard } = await import('./dashboard.mjs');
 const { archiveSync } = await import('./archive.mjs');
 const { home } = await import('./home.mjs');
+const { rewrites } = await import('./rewrite.mjs');
 const sync = archiveSync(base);
 await sync.pull();
 const desktop = desktopForDuo();
@@ -85,6 +86,12 @@ const meet = meeting({
   container,
 });
 const workspace = dashboard({ desktop, meet, host, sync });
+const page = home({ library: archive, account, donePath: join(base, 'duo-done.json') });
+const recording = (id) => {
+  const words = live.snapshot();
+  return (id === words.id && words.phase !== 'ended') || id === meet.status().sessionId;
+};
+const rewrite = rewrites({ root: join(base, 'duo-sessions'), saved: page.forget, recording });
 const web = api({
   owner,
   devices,
@@ -93,14 +100,16 @@ const web = api({
   library: archive,
   sessions: live,
   dashboard: workspace,
-  home: home({ library: archive, account, donePath: join(base, 'duo-done.json') }),
+  home: page,
+  rewrite,
+  recording,
 });
 web.listen(port, '127.0.0.1', () => console.log('CXMeetings Duo listening'));
 async function stop() {
   web.close();
   web.closeAllConnections();
   workspace.close();
-  await Promise.all([live.stop(), meet.shutdown()]);
+  await Promise.all([live.stop(), meet.shutdown(), rewrite.close()]);
   sync.close();
   desktop.close();
   process.exit();

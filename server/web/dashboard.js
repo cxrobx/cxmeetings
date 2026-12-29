@@ -6234,7 +6234,7 @@
     var card = document.createElement('div');
     card.style.cssText = 'background:var(--gb-base);color:var(--gb-text);max-width:760px;width:100%;max-height:85vh;overflow:auto;border:1px solid var(--gb-surface2);box-shadow:0 10px 40px rgba(0,0,0,.3)';
     card.innerHTML =
-      '<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 18px;border-bottom:1px solid var(--gb-overlay0);position:sticky;top:0;background:var(--gb-base)">' +
+      '<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 18px;border-bottom:1px solid var(--gb-overlay0);position:sticky;top:0;z-index:1;background:var(--gb-base)">' +
         '<strong style="font-size:14px">Self-Review &mdash; ' + escapeHtml(title || 'Meeting') + '</strong>' +
         '<div style="display:flex;gap:8px">' +
           '<button class="btn btn-ghost btn-sm" id="reviewModalRerun" style="display:none">&#8635; Re-run</button>' +

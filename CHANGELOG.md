@@ -9,10 +9,15 @@ All notable changes to Meeting Copilot will be documented in this file.
 - Agenda items stay ticked. The tracker re-reads the meeting every 30 seconds, and a later pass could un-check what was already covered: on 2026-12-04 a meeting went from 5 of 8 to 1 of 8, and its closing list called things "not discussed" that were. Now a tick needs two agreeing passes, holds while its quote is in the transcript, and goes back only when someone re-opens the item. "Might be missing" says **Only touched on** or **Not discussed yet** from the item's own state (gotcha #38).
 - A silent meeting track is tested before you are warned. The app plays its inaudible tone: heard means the call is just quiet; not heard means it restarts meeting audio, and warns only if that fails, then keeps retrying. The tone never reaches the transcript (gotcha #39).
 - Tests no longer write their made-up failures into the app's own `server.log`.
+- A usage-limit or API error message is never saved as a meeting's notes, review or suggestion. A final summary that failed no longer hides the running notes from the call.
+- The final summary and the review read the whole call in a fresh Claude session with ten minutes to finish, so a long meeting no longer times out.
+- Filing a task again after a lost answer finds the one CXTasks already has instead of making a second. An email changed on two devices asks which version to keep, and a late save can't replace a newer one. The Mac dashboard asks its questions on the page, because the app's web view never showed the old dialogs.
+- A running summary that takes too long can't land in the next meeting's notes. A self-review written again compares with the call before it, not a later one.
+- The mini keeps meetings for ten years by default instead of 90 days.
 
 ### Added
 
-- CXMeetings on the iPhone Duo is a native app, in the Mac app's font and vault colors. Home opens on the next call with its agenda, then open promises from past calls, then recent meetings. In a call the line to say comes first, with the controls in the Duo's side strip. The full Mac dashboard stays one tap away under **Workspace** (`ios/README.md`).
+- CXMeetings on the iPhone Duo is a native app, in the Mac app's font and vault colors. Home opens on the next call with its agenda, then open promises from past calls, then recent meetings. In a call the line to say comes first, with the controls in the Duo's side strip. A past meeting opens on Notes, Review, To do and Transcript, with native chat, tasks, a follow-up email and settings. The mini writes missing notes and reviews on request, even when the phone locks. The Mac dashboard stays in the menus for Stage, publishing and evidence (`ios/README.md`).
 - `npm run eval:agenda` scores what the dashboard would show, not just the raw answers, and `--candidate-from` re-scores a saved run for free.
 - Create, update and reopen an unsent CXMail draft directly from the meeting. Choose an account, review the recipients and subject, or keep edits local. Updating checks the saved revision to protect changes in CXMail.
 - Follow-up groups commitments, decisions and questions, with a filter for missing owners and dates. History has a source timeline and filters. Live suggestions reserve the strongest emphasis for urgent requests, and the Later shelf shows when it expires.

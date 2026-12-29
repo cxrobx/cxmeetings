@@ -4,7 +4,7 @@ import { claudeSuggest } from '../claude-cli.js';
 import { getSettings } from '../settings.js';
 import { formatMeetingDate } from './filename.js';
 import { fileMeetingNote } from './vault-note.js';
-import type { Worker, WorkerCapabilities, WorkerResult } from './types.js';
+import { FULL_READ_MS, type Worker, type WorkerCapabilities, type WorkerResult } from './types.js';
 
 export class SummaryWorker implements Worker {
   public readonly name = 'summary';
@@ -80,7 +80,13 @@ Be concise but thorough. Focus on substance, not filler.`;
       }
 
       const onDelta = params._onDelta as ((text: string) => void) | undefined;
-      const markdown = await claudeSuggest(userContent, systemPrompt, signal, undefined, { onDelta });
+      const markdown = await claudeSuggest(userContent, systemPrompt, signal, undefined, {
+        onDelta,
+        // The prompt is a whole meeting. A warm session would still hold the last one.
+        cold: true,
+        timeoutMs: params._rolling ? undefined : FULL_READ_MS,
+      });
+      if (!markdown.trim()) throw new Error('Claude returned no notes.');
 
       if (signal.aborted) {
         return {

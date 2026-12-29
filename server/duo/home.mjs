@@ -6,19 +6,48 @@ import { listStagedPreps } from '../dist/prep/staged.js';
 const DAY = 86400000;
 const RECENT = 30 * DAY;
 const PER_MEETING = 4;
+// Never half of an emoji: a lone surrogate is not valid text for the phone.
+const clip = (text, max) => text.trim().slice(0, max).replace(/[\uD800-\uDBFF]$/, '');
 
-// Only the notes' own "Action Items" list, and only what the notes assign to
-// the owner. The live tracker's items are raw speech and mostly other people's.
-export function promises(markdown, names) {
+// The notes' own "Action Items" list. The live tracker's items are raw speech.
+export function steps(markdown, names) {
   const section = markdown.match(/^##+ *Action Items *\n([\s\S]*?)(?=^##? |$(?![\s\S]))/im)?.[1];
   if (!section) return [];
-  const mine = new Set(['you', ...names.map((n) => n.toLowerCase())]);
-  return section.split('\n').flatMap((line) => {
-    const m = line.match(/^[-*] +\[ \] +\*\*([^*]{1,80}?):?\*\*:? *(.+)$/);
-    if (!m) return [];
-    const owners = m[1].replace(/:$/, '').toLowerCase().split(/\s*(?:\/|,|&|\band\b)\s*/);
-    if (!owners.some((o) => mine.has(o.trim()))) return [];
-    return [m[2].replace(/\*\*|`/g, '').trim().slice(0, 300)];
+  const mine = new Set(['you', 'both', ...names.map((n) => n.toLowerCase())]);
+  const found = [];
+  for (const line of section.split('\n')) {
+    // "Send Marsha these:" and then the list of what to send.
+    const part = line.match(/^\s+[-*] +(?:\[[ xX]\] +)?(.+)$/);
+    if (part && found.length) {
+      found.at(-1).parts.push(clip(part[1].replace(/\*\*|`/g, ''), 200));
+      continue;
+    }
+    const m = line.match(/^[-*] +\[([ xX])\] +(?:\*\*([^*]{1,80}?):?\*\*:? *)?(.+)$/);
+    if (!m) continue;
+    const owner = (m[2] ?? '').replace(/:$/, '').trim();
+    const owners = owner.toLowerCase().split(/\s*(?:\/|,|&|\band\b)\s*/);
+    found.push({
+      text: clip(m[3].replace(/\*\*|`/g, ''), 300),
+      owner,
+      mine: owners.some((o) => mine.has(o.trim())),
+      ticked: m[1] !== ' ',
+      parts: [],
+    });
+  }
+  return found;
+}
+const key = (...parts) => createHash('sha256').update(parts.join('\n')).digest('hex').slice(0, 24);
+// Two people can owe the same words. Then the owner is part of the id, so a
+// tick stays with its person when the notes come back in another order.
+function named(meeting, markdown, names) {
+  const all = steps(markdown, names);
+  const seen = new Map();
+  return all.map((s) => {
+    if (all.filter((o) => o.text === s.text).length === 1) return { ...s, id: key(meeting, s.text) };
+    const who = s.text + '\n' + s.owner;
+    const n = (seen.get(who) ?? 0) + 1;
+    seen.set(who, n);
+    return { ...s, id: key(meeting, s.text, s.owner, n) };
   });
 }
 
@@ -32,6 +61,9 @@ export function home({ library, account, donePath, now = Date.now, upcoming = ge
     done = {};
   }
 
+  // His own tick, either way, beats what the notes say.
+  const finished = (s) => (Object.hasOwn(done, s.id) ? !!done[s.id] : s.ticked);
+
   function open() {
     const cutoff = now() - RECENT;
     return library
@@ -41,21 +73,20 @@ export function home({ library, account, donePath, now = Date.now, upcoming = ge
       .flatMap((m) => {
         // The summary lands minutes after the call and can be re-run, so a
         // day-old meeting is read again and an older one is read once.
-        let texts = cache.get(m.id);
-        if (!texts) {
+        let mine = cache.get(m.id);
+        if (!mine) {
           const notes = library.get(m.id)?.cards.find((c) => c.type === 'summary');
-          texts = notes ? promises(notes.body, names) : [];
-          if (now() - (m.endedAt ?? now()) > DAY) cache.set(m.id, texts);
+          mine = named(m.id, notes?.body ?? '', names).filter((s) => s.mine);
+          if (now() - (m.endedAt ?? now()) > DAY) cache.set(m.id, mine);
         }
-        return texts.map((text) => ({
-          id: createHash('sha256').update(m.id + '\n' + text).digest('hex').slice(0, 24),
+        return mine.filter((s) => !finished(s)).map(({ id, text }) => ({
+          id,
           text,
           meeting: m.id,
           title: m.title,
           at: m.startedAt,
         }));
       })
-      .filter((p) => !done[p.id])
       .filter((p, i, all) => all.filter((q, j) => j < i && q.meeting === p.meeting).length < PER_MEETING);
   }
 
@@ -72,13 +103,18 @@ export function home({ library, account, donePath, now = Date.now, upcoming = ge
       preps: safe(() => staged().preps),
       promises: safe(open),
     }),
+    // Its notes were written again.
+    forget: (id) => cache.delete(id),
+    // Everyone's next steps from one meeting, for its own screen.
+    steps: (meeting) =>
+      named(meeting.id, meeting.cards.find((c) => c.type === 'summary')?.body ?? '', names).map(
+        ({ ticked, ...s }) => ({ ...s, done: finished({ id: s.id, ticked }) }),
+      ),
     // Marked on the mini, so the tick survives a reinstall. The notes and the
     // vault copy stay as written.
-    mark(id, finished) {
-      if (typeof id !== 'string' || !/^[a-f0-9]{24}$/.test(id) || typeof finished !== 'boolean') return false;
-      const next = { ...done };
-      if (finished) next[id] = now();
-      else delete next[id];
+    mark(id, value) {
+      if (typeof id !== 'string' || !/^[a-f0-9]{24}$/.test(id) || typeof value !== 'boolean') return false;
+      const next = { ...done, [id]: value ? now() : 0 };
       writeFileSync(donePath + '.tmp', JSON.stringify(next), { mode: 0o600 });
       renameSync(donePath + '.tmp', donePath);
       done = next;

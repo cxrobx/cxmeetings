@@ -19,6 +19,7 @@ window.createFollowUp = function createFollowUp({ jump, attach, draft, toast }) 
     fillAccount,
     busy,
     notice,
+    question,
     emailDirty = false;
   let gapsOnly = false,
     source = '';
@@ -477,8 +478,13 @@ window.createFollowUp = function createFollowUp({ jump, attach, draft, toast }) 
       ...board.envelope,
       text: board.email ?? compose(),
       receipt: board.mailReceipt,
+      rev: board.emailRev,
     };
   }
+  // Every save names this page and counts, so the server can tell a late one
+  // from a newer one and never lets it land on edits made on the iPhone.
+  const editorId = Math.random().toString(36).slice(2);
+  let saves = 0;
   async function loadAccounts() {
     const session = key;
     try {
@@ -489,6 +495,19 @@ window.createFollowUp = function createFollowUp({ jump, attach, draft, toast }) 
     }
     // Never replace the editor while someone is typing.
     if (tab === 'email') fillAccount?.();
+  }
+
+  // The Mac app's web view never shows confirm(), so the page asks.
+  function ask(text, yes, no) {
+    return new Promise((answer) => {
+      const pick = (choice) => {
+        question = null;
+        if (tab === 'email') paint();
+        answer(choice);
+      };
+      question = { text, choices: [button(yes, () => pick(true)), button(no, () => pick(false))] };
+      if (tab === 'email') paint();
+    });
   }
 
   function emailView() {
@@ -543,11 +562,18 @@ window.createFollowUp = function createFollowUp({ jump, attach, draft, toast }) 
         toast('Press ⌘C to copy the selected email.');
       }
     });
-    const rebuild = button('Rebuild from items', () => {
-      if (area.value !== compose() && !window.confirm('Replace this draft with the current meeting items?'))
+    const rebuild = button('Rebuild from items', async () => {
+      const session = key;
+      if (
+        area.value !== compose() &&
+        !(await ask('Replace this draft with the current meeting items?', 'Replace it', 'Keep it'))
+      )
         return;
-      area.value = compose();
-      area.oninput();
+      if (key !== session || !email) return;
+      email.text = compose();
+      emailDirty = true;
+      notice = '';
+      if (tab === 'email') paint();
     });
     const saveHere = button('Save locally', () => perform('email'));
     saveHere.title = 'Save only in this meeting';
@@ -565,33 +591,42 @@ window.createFollowUp = function createFollowUp({ jump, attach, draft, toast }) 
     tools.append(rebuild, copy, saveHere, retry, saveMail, openMail);
     mail.append(tools);
     panel.append(message);
+    if (question) {
+      const choices = el('div', null, 'fu-tools');
+      choices.append(...question.choices);
+      panel.append(choices);
+    }
     function update() {
       const linked = !!receipt;
       const ready = accounts?.some((a) => a.id === email.account);
-      state.textContent = busy
-        ? busy === 'mail-open'
-          ? 'Opening…'
-          : 'Saving…'
-        : emailDirty
-          ? 'Unsaved changes'
-          : linked && board.mailChanges
-            ? 'Local edits'
-            : linked
-              ? 'Saved in CXMail'
-              : board.email != null
-                ? 'Saved locally'
-                : 'Local draft';
-      for (const field of [to, subject, area, saveHere, rebuild]) field.disabled = !!busy;
-      from.disabled = !!busy || linked || !accounts?.length;
+      state.textContent = question
+        ? 'Your choice'
+        : busy
+          ? busy === 'mail-open'
+            ? 'Opening…'
+            : 'Saving…'
+          : emailDirty
+            ? 'Unsaved changes'
+            : linked && board.mailChanges
+              ? 'Local edits'
+              : linked
+                ? 'Saved in CXMail'
+                : board.email != null
+                  ? 'Saved locally'
+                  : 'Local draft';
+      const held = !!busy || !!question;
+      for (const field of [to, subject, area, saveHere, rebuild]) field.disabled = held;
+      from.disabled = held || linked || !accounts?.length;
       state.dataset.linked = String(linked && !emailDirty && !board.mailChanges && !busy);
-      saveMail.disabled = !!busy || !ready || !email.subject.trim() || !email.text.trim();
+      saveMail.disabled = held || !ready || !email.subject.trim() || !email.text.trim();
       openMail.hidden = !linked;
-      openMail.disabled = !!busy;
+      openMail.disabled = held;
       retry.hidden = !accounts || !!accounts.length;
       const saved = linked && !emailDirty && !board.mailChanges && !board.mailPending;
       saveMail.hidden = saved;
       openMail.className = saved ? 'fu-open fu-primary' : 'fu-open';
       message.textContent =
+        question?.text ||
         notice ||
         (board.mailPending
           ? 'Previous save unconfirmed. Check Drafts in CXMail before retrying.'
@@ -604,7 +639,7 @@ window.createFollowUp = function createFollowUp({ jump, attach, draft, toast }) 
                 : 'Only the fields above go to CXMail. No transcript or history is attached.');
     }
     async function perform(op) {
-      if (busy) return;
+      if (busy || question) return;
       if (op === 'mail-open' && window.cxDuo && receipt) {
         if (!(await window.cxDuo.openDraft(receipt.id))) toast('Check Drafts in CXMail.');
         return;
@@ -613,25 +648,32 @@ window.createFollowUp = function createFollowUp({ jump, attach, draft, toast }) 
       const checked = op === 'mail-save' && !!board.mailPending;
       if (
         checked &&
-        !window.confirm(
-          'Check Drafts in CXMail first. If the last save succeeded, retrying could create a duplicate. Retry?',
-        )
+        !(await ask(
+          'Check Drafts in CXMail first. If the last save succeeded, retrying could create a duplicate.',
+          'Save again',
+          'Cancel',
+        ))
       )
         return;
+      if (key !== session || !email) return;
       busy = op;
       notice = '';
-      update();
+      if (checked && tab === 'email') paint();
+      else update();
       const { text, account, subject, to } = email;
       const fields = { account, subject, to };
       try {
         const result = await request(
           op,
-          op === 'mail-open' ? {} : { text, ...fields, id: receipt?.id, uid: receipt?.uid, checked },
+          op === 'mail-open'
+            ? {}
+            : { text, ...fields, id: receipt?.id, uid: receipt?.uid, checked, rev: email.rev, by: editorId, seq: ++saves },
         );
         if (op === 'mail-open') return;
         sequence++;
         board.email = text;
         board.envelope = fields;
+        email.rev = board.emailRev = result.rev;
         emailDirty = false;
         if (op === 'mail-save') {
           email.receipt = board.mailReceipt = result.receipt;
@@ -644,6 +686,7 @@ window.createFollowUp = function createFollowUp({ jump, attach, draft, toast }) 
         }
       } catch (err) {
         if (key !== session) return;
+        if (err.status === 412) return void (await settle(session));
         notice = err.publicMessage || 'Connection lost. Check the draft before retrying.';
         if (op === 'mail-save' && (!err.status || err.status >= 500)) board.mailPending = true;
       } finally {
@@ -652,6 +695,24 @@ window.createFollowUp = function createFollowUp({ jump, attach, draft, toast }) 
           if (tab === 'email') paint();
         }
       }
+    }
+    // Someone saved this email elsewhere since it was opened here.
+    async function settle(session) {
+      notice = 'This email was changed on another device. Try again.';
+      const next = await request('board').catch(() => null);
+      if (!next || key !== session) return;
+      sequence++;
+      board = next;
+      const mine = await ask('This email was changed on another device.', 'Keep mine', 'Load the other one');
+      if (key !== session) return;
+      if (mine) {
+        Object.assign(email, { rev: next.emailRev, receipt: next.mailReceipt });
+        emailDirty = true;
+      } else {
+        email = null;
+        emailDirty = false;
+      }
+      notice = mine ? 'Your version is still here. Save it to replace the other one.' : '';
     }
     fillAccount = () => {
       const selected = receipt?.account || email.account;
@@ -725,7 +786,7 @@ window.createFollowUp = function createFollowUp({ jump, attach, draft, toast }) 
     sequence++;
     clearTimeout(timer);
     timer = null;
-    board = refs = editing = email = accounts = fillAccount = busy = notice = null;
+    board = refs = editing = email = accounts = fillAccount = busy = notice = question = null;
     emailDirty = false;
     tab = review ? 'items' : null;
     source = '';

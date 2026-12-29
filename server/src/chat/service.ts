@@ -2,7 +2,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { v4 as uuidv4 } from 'uuid';
 import Database from 'better-sqlite3';
-import { boardContext } from '../session/follow-up.js';
+import { isSessionId } from '../session/ids.js';
+import { boardContext, changeBoard, linkedDraft } from '../session/follow-up.js';
 import { pulseFromRow } from '../session/store.js';
 import { hideSupersededRollingSummaries } from '../present/replay-actions.js';
 import { readSessionTabs, type StagedTab } from '../prep/staged.js';
@@ -10,7 +11,7 @@ import { snapshotFile } from '../present/evidence.js';
 import { isOpenAiApiAvailable, openaiFastResearchStream } from '../api/openai.js';
 import { claudeSuggest } from '../claude-cli.js';
 import { MODEL_CONFIG } from '../model-config.js';
-import { cxtasksFiler, dueDateToIso, type TaskFiler } from '../cxtasks/client.js';
+import { cxtasksFiler, cxtasksFinder, dueDateToIso, type TaskFiler, type TaskFinder } from '../cxtasks/client.js';
 import {
   cleanTaskFields,
   personTag,
@@ -89,6 +90,8 @@ export interface ChatServiceDeps {
   answer?: ChatAnswerer;
   /** Files a confirmed draft into CXTasks (cxtasks/client.ts). */
   fileTask?: TaskFiler;
+  /** Finds a draft that did reach CXTasks although its receipt got lost. */
+  findTask?: TaskFinder;
   /** The repo a meeting's tasks belong to, when it has exactly one project. */
   repoFor?: (sessionId: string) => string | undefined;
   now?: () => number;
@@ -119,6 +122,8 @@ export class ChatService {
       broadcast: () => {},
       answer: defaultChatAnswerer(),
       fileTask: cxtasksFiler(),
+      // A stand-in filer has no CXTasks to search.
+      findTask: deps.fileTask ? async () => null : cxtasksFinder(),
       now: () => Date.now(),
       log: () => {},
       ...deps,
@@ -161,10 +166,20 @@ export class ChatService {
    * The pulse's Task button: a draft of one of its items, shown in the chat as
    * a turn of its own. No model is asked; the item already names the step.
    */
-  draftFromPulse(req: { sessionId: string; text: unknown; why?: unknown; due?: string; fromTracker?: boolean }): ChatMessage {
+  draftFromPulse(req: { sessionId: string; text: unknown; why?: unknown; due?: string; fromTracker?: boolean; ref?: unknown }): ChatMessage {
     const { sessionId } = req;
     const dbPath = this.dbPath(sessionId);
     if (!existsSync(dbPath)) throw new ChatError('That meeting is not here any more.', 404);
+    // One next step makes one draft, however often it is asked for.
+    const ref = req.ref ?? '';
+    if (typeof ref !== 'string' || (ref && !/^[\w.-]{8,80}$/.test(ref)))
+      throw new ChatError('That step has no id the server knows.', 400);
+    if (ref) {
+      const id = linkedDraft(this.deps.sessionDir(sessionId), ref);
+      const old = readTaskDrafts(dbPath).find((d) => d.id === id && d.state !== 'dismissed');
+      const message = old && this.messageWithDrafts(sessionId, old.messageId);
+      if (message) return { ...message, drafts: message.drafts!.filter((d) => d.id === id) };
+    }
     const why = typeof req.why === 'string' ? req.why.trim() : '';
     const source = req.fromTracker ? 'follow-up' : 'pulse';
     const origin = req.fromTracker ? 'meeting follow-up' : 'meeting pulse';
@@ -178,6 +193,7 @@ export class ChatService {
     writeChat(dbPath, sessionId, message);
     const draft: TaskDraft = { id: uuidv4(), messageId: message.id, source, ...fields, state: 'draft', createdAt: now };
     writeTaskDraft(dbPath, sessionId, draft);
+    if (ref) changeBoard(this.deps.sessionDir(sessionId), (s) => { s.drafts[ref] = draft.id; });
     const shown = { ...message, drafts: [draft] };
     this.emitAll({ type: 'chat.message', sessionId, message: shown });
     this.deps.log(`task drafted from the ${source}`);
@@ -191,13 +207,14 @@ export class ChatService {
     const draft = readTaskDrafts(dbPath).find((d) => d.id === req.draftId);
     if (!draft) throw new ChatError('That draft is not here any more.', 404);
     if (draft.state === 'filed') throw new ChatError(`Already filed as ${draft.taskRef}.`, 409);
-    if (this.filing.has(draft.id) || draft.state === 'filing') throw new ChatError('Already filing this one.', 409);
+    if (this.filing.has(draft.id)) throw new ChatError('Already filing this one.', 409);
     if (draft.state === 'dismissed') throw new ChatError('That draft was dismissed.', 409);
     const fields = cleanTaskFields({ ...draft, ...(req.fields ?? {}) });
     if (!fields) throw new ChatError('Give the task a title first.', 400);
 
     this.filing.add(draft.id);
-    let current: TaskDraft = { ...draft, ...fields, state: 'filing' };
+    // His edits stay with the draft whatever happens next.
+    let current: TaskDraft = { ...draft, ...fields };
     delete current.error;
     const save = (d: TaskDraft) => {
       writeTaskDraft(dbPath, sessionId, d);
@@ -205,14 +222,30 @@ export class ChatService {
       if (message) this.emitAll({ type: 'chat.message', sessionId, message });
     };
     try {
-      save(current);
-      const filed = await this.deps.fileTask({
+      // An earlier try may have reached CXTasks and lost only its receipt. Then
+      // the task says what that try sent, not these newer edits. Or the other
+      // Mac's copy of this meeting filed it, in words this copy never saw.
+      const landed = () => this.deps.findTask(draft.id);
+      const before = await landed().catch((err) => {
+        this.deps.log(`task search failed: ${err instanceof Error ? err.message : String(err)}`);
+        throw new Error('Couldn’t check CXTasks for an earlier copy, so nothing was filed. Try again.');
+      });
+      if (before) current = { ...draft, ...draft.sent, error: undefined, elsewhere: draft.elsewhere || !draft.sent || undefined };
+      else {
+        current = { ...current, sent: fields, state: 'filing' };
+        save(current);
+      }
+      const filed = before ?? await this.deps.fileTask({
         title: current.title,
         body: this.taskBody(sessionId, current),
         priority: current.priority,
         dueAt: current.due ? dueDateToIso(current.due) ?? undefined : undefined,
         tags: ['meeting', ...current.people.map(personTag).filter((t) => t.length > 1)],
         repoPath: this.deps.repoFor?.(sessionId),
+      }).catch(async (err) => {
+        const found = await landed().catch(() => null);
+        if (found) return found;
+        throw err;
       });
       current = { ...current, state: 'filed', taskRef: filed.ref, taskId: filed.id };
       this.deps.log(`task filed as ${filed.ref} (from ${current.source})`);
@@ -246,7 +279,7 @@ export class ChatService {
     const stored = readStoredMeeting(this.dbPath(sessionId));
     const when = new Date(stored.startedAt ?? d.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
     const meeting = stored.title ? `"${stored.title}"` : 'a meeting';
-    const footer = `From ${meeting} on ${when}, via Meeting Copilot (session \`${sessionId}\`).`;
+    const footer = `From ${meeting} on ${when}, via Meeting Copilot (session \`${sessionId}\`, draft \`${d.id}\`).`;
     return d.body ? `${d.body}\n\n${footer}` : footer;
   }
 
@@ -261,7 +294,7 @@ export class ChatService {
    * for a question that can't be asked.
    */
   send(
-    req: { sessionId: string; text: unknown; attachments?: unknown; origin?: ChatOrigin },
+    req: { sessionId: string; text: unknown; attachments?: unknown; origin?: ChatOrigin; id?: unknown },
     onEvent?: (event: ChatEvent) => void,
   ): { user: ChatMessage; assistant: ChatMessage; done: Promise<ChatMessage> } {
     const { sessionId } = req;
@@ -271,12 +304,15 @@ export class ChatService {
     const attachments = this.resolveTabs(sessionId, normalizeAttachments(req.attachments));
     if (!text && attachments.length === 0) throw new ChatError('Type a question, or attach something to ask about.', 400);
 
+    // The asker may name the question, so asking again after a lost answer is not a second turn.
+    const id = isSessionId(req.id) ? req.id : uuidv4();
+    if (id === req.id && readChat(dbPath).some((m) => m.id === id)) throw new ChatError('That question is already here.', 409);
+
     const origin: ChatOrigin = req.origin === 'menubar' ? 'menubar' : 'dashboard';
     const now = this.deps.now();
-    const user: ChatMessage = { id: uuidv4(), role: 'user', content: text, attachments, origin, state: 'done', createdAt: now };
+    const user: ChatMessage = { id, role: 'user', content: text, attachments, origin, state: 'done', createdAt: now };
     const assistant: ChatMessage = { id: uuidv4(), role: 'assistant', content: '', attachments: [], origin, state: 'streaming', via: '', createdAt: now };
-    writeChat(dbPath, sessionId, user);
-    writeChat(dbPath, sessionId, assistant);
+    writeChat(dbPath, sessionId, user, assistant);
 
     const emit = (event: ChatEvent) => {
       try { this.deps.broadcast(event); } catch { /* a dead socket must not stop the answer */ }

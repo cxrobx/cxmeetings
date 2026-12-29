@@ -12,7 +12,8 @@ export interface ReviewScores {
 }
 
 export interface ReviewRecord {
-  date: string; // ISO-8601
+  date: string; // ISO-8601, when it was written
+  startedAt?: number; // the meeting's own start, which orders the trend
   title: string;
   sessionId: string;
   scores: ReviewScores;
@@ -36,14 +37,13 @@ export function readReviews(): ReviewRecord[] {
  * Records are keyed by `sessionId`: re-reviewing the same meeting (e.g. from
  * the past-meetings "Review" button) REPLACES its prior record rather than
  * appending a duplicate, so cross-meeting trends never double-count one session.
+ * The file stays in the order the meetings happened, whenever each was reviewed.
  */
 export function appendReview(record: ReviewRecord): void {
   try {
     if (!existsSync(BASE_DIR)) mkdirSync(BASE_DIR, { recursive: true });
-    const all = record.sessionId
-      ? readReviews().filter((r) => r.sessionId !== record.sessionId)
-      : readReviews();
-    all.push(record);
+    const all = [...readReviews().filter((r) => !record.sessionId || r.sessionId !== record.sessionId), record];
+    all.sort((a, b) => held(a) - held(b));
     const tmp = `${REVIEWS_FILE}.tmp`;
     writeFileSync(tmp, JSON.stringify(all, null, 2), 'utf-8');
     renameSync(tmp, REVIEWS_FILE);
@@ -55,16 +55,17 @@ export function appendReview(record: ReviewRecord): void {
   }
 }
 
+/** When a meeting was held. Records from before that was kept were written as it ended. */
+const held = (r: ReviewRecord): number => r.startedAt ?? (Date.parse(r.date) || 0);
+
 /**
- * The most recent prior review, or null. Pass the current session's id to
- * EXCLUDE its own record — otherwise re-reviewing the latest meeting compares it
- * against itself (its prior record is the last element). "Prior" = a different
- * meeting reviewed before this one.
+ * The reviews of the meetings held before this one, oldest first. Reading an old
+ * call again compares it with the one before it, never with itself or a later one.
  */
-export function lastReview(excludeSessionId?: string): ReviewRecord | null {
-  const all = readReviews();
-  const pool = excludeSessionId ? all.filter((r) => r.sessionId !== excludeSessionId) : all;
-  return pool.length > 0 ? pool[pool.length - 1]! : null;
+export function priorReviews(sessionId = '', startedAt = Date.now()): ReviewRecord[] {
+  return readReviews()
+    .filter((r) => (!sessionId || r.sessionId !== sessionId) && held(r) < startedAt)
+    .sort((a, b) => held(a) - held(b));
 }
 
 const arrow = (delta: number): string => (delta > 0 ? '↑' : delta < 0 ? '↓' : '→');

@@ -8,6 +8,14 @@ enum DuoPosture: Double {
     case flat = 180
 }
 
+/// The first angle to arrive, from whichever thread brings it.
+private final class Reading: @unchecked Sendable {
+    private let lock = NSLock()
+    private var first: Double?
+    var degrees: Double? { lock.withLock { first } }
+    func set(_ value: Double) { lock.withLock { first = first ?? value } }
+}
+
 /// Folds and turns the simulator with the events Device Hub sends, from inside the simulator.
 /// XCUIDevice has a hinge too, but the iOS 27.2 simulator ignores it, and naming its class
 /// would stop these tests from loading in the MacBook Pro's Xcode 27.0.
@@ -53,16 +61,16 @@ private enum Hinge {
         dlopen("/System/Library/Frameworks/CoreMotion.framework/CoreMotion", RTLD_NOW)
         let type = try XCTUnwrap(NSClassFromString("CMAngleManager") as? NSObject.Type, "This simulator has no hinge")
         let manager = type.init()
-        var degrees: Double?
+        // Not the main queue: an async test is still running on it, so nothing would arrive.
+        let reading = Reading()
         let handler: @convention(block) (NSObject?) -> Void = { angle in
-            guard degrees == nil, let value = angle?.value(forKey: "angleDegrees") as? NSNumber else { return }
-            degrees = value.doubleValue
+            if let value = angle?.value(forKey: "angleDegrees") as? NSNumber { reading.set(value.doubleValue) }
         }
-        manager.perform(NSSelectorFromString("startAngleUpdatesToQueue:handler:"), with: OperationQueue.main, with: unsafeBitCast(handler, to: AnyObject.self))
-        let deadline = Date().addingTimeInterval(3)
-        while degrees == nil, Date() < deadline { RunLoop.current.run(until: Date().addingTimeInterval(0.02)) }
+        manager.perform(NSSelectorFromString("startAngleUpdatesToQueue:handler:"), with: OperationQueue(), with: unsafeBitCast(handler, to: AnyObject.self))
+        let deadline = Date().addingTimeInterval(5)
+        while reading.degrees == nil, Date() < deadline { usleep(20_000) }
         manager.perform(NSSelectorFromString("stopAngleUpdates"))
-        return try XCTUnwrap(degrees, "The simulator did not report its hinge angle")
+        return try XCTUnwrap(reading.degrees, "The simulator did not report its hinge angle")
     }
 
     /// Moves in small steps, like a hand. After a jump the simulator can stop switching displays.

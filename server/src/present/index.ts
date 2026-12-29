@@ -526,11 +526,15 @@ export function createPresentRouter(registry: WorkerRegistry, options: PresentRo
     // actually need to regenerate) the transcript.
     let records: Array<{ source: string; label: string; text: string; wordCount: number }> = [];
     let title = 'Untitled';
+    let startedAt: number | undefined;
     let saved: { markdown: string; data: unknown } | null = null;
     try {
       const db = new Database(dbPath, { readonly: true });
-      const srow = db.prepare('SELECT title FROM session LIMIT 1').get() as { title?: string } | undefined;
+      const srow = db.prepare('SELECT title, startedAt FROM session LIMIT 1').get() as
+        | { title?: string; startedAt?: number }
+        | undefined;
       title = srow?.title || 'Untitled';
+      startedAt = srow?.startedAt;
       if (!refresh) {
         const rrow = db
           .prepare(
@@ -569,7 +573,7 @@ export function createPresentRouter(registry: WorkerRegistry, options: PresentRo
       return;
     }
 
-    const params = buildReviewParams({ transcriptRecords: records, title, sessionId });
+    const params = buildReviewParams({ transcriptRecords: records, title, startedAt, sessionId });
     const controller = new AbortController();
     res.on('close', () => {
       if (!res.writableEnded) controller.abort();
@@ -703,7 +707,7 @@ export function createPresentRouter(registry: WorkerRegistry, options: PresentRo
       res.status(409).json({ error: 'No meeting yet. Start a session, or open a past one, to chat about it.' });
       return;
     }
-    const body = (req.body ?? {}) as { text?: unknown; attachments?: unknown };
+    const body = (req.body ?? {}) as { id?: unknown; text?: unknown; attachments?: unknown };
     const write = (event: ChatEvent) => {
       if (res.writableEnded || res.destroyed) return;
       if (event.type === 'chat.delta') res.write(`event: delta\ndata: ${JSON.stringify({ id: event.id, seq: event.seq, text: event.text })}\n\n`);
@@ -711,7 +715,7 @@ export function createPresentRouter(registry: WorkerRegistry, options: PresentRo
     };
     let turn: ReturnType<ChatService['send']>;
     try {
-      turn = options.chat.send({ sessionId, text: body.text, attachments: body.attachments, origin: 'dashboard' }, (e) => {
+      turn = options.chat.send({ sessionId, id: body.id, text: body.text, attachments: body.attachments, origin: 'dashboard' }, (e) => {
         if (!res.headersSent) return; // the first two, sent below once the stream is open
         write(e);
       });
@@ -773,9 +777,9 @@ export function createPresentRouter(registry: WorkerRegistry, options: PresentRo
     if (badSession(req)) { res.status(400).json({ error: 'session must be a session id' }); return; }
     const sessionId = sessionFor(req);
     if (!isSessionId(sessionId)) { res.status(409).json({ error: 'No meeting here.' }); return; }
-    const body = (req.body ?? {}) as { text?: unknown; why?: unknown };
+    const body = (req.body ?? {}) as { text?: unknown; why?: unknown; ref?: unknown };
     try {
-      res.json({ message: options.chat.draftFromPulse({ sessionId, text: body.text, why: body.why }) });
+      res.json({ message: options.chat.draftFromPulse({ sessionId, text: body.text, why: body.why, ref: body.ref }) });
     } catch (err) {
       res.status(err instanceof ChatError ? err.status : 500).json({ error: err instanceof Error ? err.message : String(err) });
     }

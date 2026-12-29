@@ -94,6 +94,11 @@ enum Typeface {
     let bar = UINavigationBar.appearance()
     bar.titleTextAttributes = [.font: font(15, .semibold, .headline)]
     bar.largeTitleTextAttributes = [.font: font(30, .semibold, .largeTitle)]
+    let tabs = UISegmentedControl.appearance()
+    // “Transcript” needs more room than “To do”.
+    tabs.apportionsSegmentWidthsByContent = true
+    tabs.setTitleTextAttributes([.font: font(13, .regular, .footnote)], for: .normal)
+    tabs.setTitleTextAttributes([.font: font(13, .semibold, .footnote)], for: .selected)
   }
 }
 
@@ -102,10 +107,12 @@ struct PrimaryButton: ButtonStyle {
   var compact = false
   @Environment(\.palette) private var palette
   @Environment(\.isEnabled) private var enabled
+  @Environment(\.dynamicTypeSize) private var type
   func makeBody(configuration: Configuration) -> some View {
     configuration.label
       .font(compact ? .smallStrong : .strong)
-      .lineLimit(1).minimumScaleFactor(0.8)
+      .lineLimit(type.isAccessibilitySize ? 3 : 1).minimumScaleFactor(0.8)
+      .multilineTextAlignment(.center).padding(.vertical, type.isAccessibilitySize ? 8 : 0)
       .foregroundStyle(palette.onAccent)
       .padding(.horizontal, compact ? 18 : 22)
       .frame(maxWidth: compact ? nil : .infinity, minHeight: compact ? 44 : 50)
@@ -121,16 +128,29 @@ struct GlassButton: ButtonStyle {
   var compact = false
   @Environment(\.palette) private var palette
   @Environment(\.isEnabled) private var enabled
+  @Environment(\.dynamicTypeSize) private var type
   func makeBody(configuration: Configuration) -> some View {
     configuration.label
       .font(compact ? .smallStrong : .strong)
-      .lineLimit(1)
+      .lineLimit(type.isAccessibilitySize ? 3 : 1)
+      .multilineTextAlignment(.center).padding(.vertical, type.isAccessibilitySize ? 8 : 0)
       .foregroundStyle(palette.text)
       .padding(.horizontal, compact ? 15 : 22)
       .frame(minHeight: compact ? 44 : 50)
       .glassEffect(.regular.interactive(), in: .capsule)
       .contentShape(.capsule)
       .opacity(enabled ? 1 : 0.45)
+  }
+}
+
+/// A word or a symbol on its own that is still a full-size touch target.
+struct TapButton: ButtonStyle {
+  var edge = Alignment.center
+  @Environment(\.isEnabled) private var enabled
+  func makeBody(configuration: Configuration) -> some View {
+    configuration.label
+      .frame(minWidth: 44, minHeight: 44, alignment: edge).contentShape(.rect)
+      .opacity(!enabled ? 0.4 : configuration.isPressed ? 0.5 : 1)
   }
 }
 
@@ -157,6 +177,21 @@ struct Panel<Content: View>: View {
       .padding(18)
       .frame(maxWidth: .infinity, alignment: .leading)
       .background(palette.card, in: .rect(cornerRadius: 20, style: .continuous))
+  }
+}
+
+private struct Floor: ViewModifier {
+  @Environment(\.palette) private var palette
+  func body(content: Content) -> some View {
+    content.frame(maxWidth: .infinity).padding(.top, 6).background {
+      VStack(spacing: 0) {
+        LinearGradient(
+          colors: [palette.background.opacity(0), palette.background], startPoint: .top, endPoint: .bottom
+        ).frame(height: 28)
+        palette.background
+      }
+      .padding(.top, -28).ignoresSafeArea(edges: .bottom).allowsHitTesting(false)
+    }
   }
 }
 
@@ -201,9 +236,53 @@ struct Waveform: View {
   }
 }
 
+extension String {
+  /// As much as fits when the mini counts it, and never half a character.
+  func fitting(_ units: Int) -> String {
+    var text = self
+    while text.utf16.count > units { text.removeLast() }
+    return text
+  }
+}
+
+/// What a screen says when it has nothing to show. The system view sets its words
+/// in San Francisco unless each one names its font.
+struct EmptyNote: View {
+  @Environment(\.palette) private var palette
+  let title: String
+  let symbol: String
+  let message: String
+  let retry: (() -> Void)?
+  init(_ title: String, symbol: String, _ message: String, retry: (() -> Void)? = nil) {
+    self.title = title
+    self.symbol = symbol
+    self.message = message
+    self.retry = retry
+  }
+  var body: some View {
+    ContentUnavailableView {
+      Label {
+        Text(title).font(.heading).foregroundStyle(palette.text)
+      } icon: {
+        Image(systemName: symbol).foregroundStyle(palette.secondary)
+      }
+    } description: {
+      Text(message).font(.small).foregroundStyle(palette.secondary)
+    } actions: {
+      if let retry { Button("Try again", action: retry).buttonStyle(GlassButton(compact: true)) }
+    }
+  }
+}
+
 extension View {
   /// Long lines are hard to read across the open Duo.
   func column(_ width: CGFloat = 640) -> some View {
     frame(maxWidth: width, alignment: .leading).frame(maxWidth: .infinity)
+  }
+
+  /// Controls that stay at the bottom while the page fades out above them.
+  func floor(@ViewBuilder _ bar: () -> some View) -> some View {
+    let bar = bar()
+    return safeAreaInset(edge: .bottom, spacing: 0) { bar.modifier(Floor()) }
   }
 }

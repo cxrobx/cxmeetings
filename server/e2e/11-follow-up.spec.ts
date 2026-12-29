@@ -129,3 +129,45 @@ test('CXMail handoff uses the displayed fields, remembers one draft and never se
   expect((await opened).status()).toBe(204);
   expect(watch.problems()).toEqual([]);
 });
+
+test('an email changed on the iPhone is never replaced or dropped without asking', async ({ page }) => {
+  await page.goto(run.replayUrl);
+  const panel = page.locator('#followUp');
+  const text = panel.getByLabel('Follow-up email');
+  const query = `?session=${encodeURIComponent(run.sessionId)}`;
+  const board = async () => (await page.request.get(`${run.base}/present/follow-up/board${query}`)).json();
+  let seq = 0;
+  const phone = async (words: string) => {
+    const saved = await page.request.post(`${run.base}/present/follow-up/email${query}`, {
+      data: { text: words, account: '', to: '', subject: 'From the phone', rev: (await board()).emailRev, by: 'phone', seq: ++seq },
+    });
+    expect(saved.ok()).toBe(true);
+  };
+  await panel.getByRole('button', { name: 'Email draft' }).click();
+  await text.fill('Written on the Mac');
+  await phone('Written on the phone');
+  await panel.getByText('Save locally').click();
+  await expect(panel.getByText('This email was changed on another device.')).toBeVisible();
+  await expect(text).toHaveValue('Written on the Mac');
+  await expect(text).toBeDisabled();
+  await panel.getByRole('button', { name: 'Keep mine' }).click();
+  await panel.getByText('Save locally').click();
+  await expect.poll(async () => (await board()).email).toBe('Written on the Mac');
+
+  await phone('Better words');
+  await text.fill('Second thoughts on the Mac');
+  await panel.getByText('Save locally').click();
+  await panel.getByRole('button', { name: 'Load the other one' }).click();
+  await expect(text).toHaveValue('Better words');
+  await expect(text).toBeEnabled();
+  expect((await board()).email).toBe('Better words');
+
+  // Nothing typed on the Mac this time, but the kept words are still only here.
+  await phone('Newer on the phone');
+  await panel.getByText('Save locally').click();
+  await panel.getByRole('button', { name: 'Keep mine' }).click();
+  await expect(panel.getByText('Unsaved changes')).toBeVisible();
+  await panel.getByRole('button', { name: 'History' }).click();
+  await panel.getByRole('button', { name: 'Email draft' }).click();
+  await expect(text).toHaveValue('Better words');
+});

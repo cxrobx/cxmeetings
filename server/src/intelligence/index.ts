@@ -486,6 +486,11 @@ export class IntelligenceEngine extends EventEmitter {
       if (!this.partialSuggestionCallback) return;
       if (!signal.aborted) this.partialSuggestionCallback({ id: sid, evidence: triageResult.triggerQuote, partial: parsePartialSuggestion(buffer), final, done });
     };
+    // A half-written card has no timer, so it would wait for the rest all meeting.
+    const drop = (error: unknown): never => {
+      emit(null, true);
+      throw error;
+    };
     const onDelta = (chunk: string): void => {
       buffer += chunk;
       if (!this.partialSuggestionCallback) return;
@@ -531,7 +536,7 @@ export class IntelligenceEngine extends EventEmitter {
         text = result.text;
         this.suggestionApiFailures = 0;
       } catch (error) {
-        if (signal.aborted || error instanceof LlmBudgetExceededError || this.isAuthenticationError(error)) throw error;
+        if (signal.aborted || error instanceof LlmBudgetExceededError || this.isAuthenticationError(error)) return drop(error);
         this.suggestionApiFailures += 1;
         if (this.suggestionApiFailures >= 2) {
           this.suggestionApiDisabledUntil = Date.now() + 2 * 60_000;
@@ -543,7 +548,7 @@ export class IntelligenceEngine extends EventEmitter {
           signal,
           undefined,
           { onDelta, model: MODEL_CONFIG.suggestion, effort: EFFORT_CONFIG.suggestion },
-        );
+        ).catch(drop);
       }
     } else {
       text = await claudeSuggest(
@@ -557,7 +562,7 @@ export class IntelligenceEngine extends EventEmitter {
         signal,
         undefined,
         { onDelta, model: MODEL_CONFIG.suggestion, effort: EFFORT_CONFIG.suggestion },
-      );
+      ).catch(drop);
     }
 
     try {

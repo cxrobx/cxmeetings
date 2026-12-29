@@ -2,6 +2,7 @@ import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { createInterface, type Interface } from 'node:readline';
 import { createHash } from 'node:crypto';
 import { cliEffortArgs, type CliEffort } from './model-config.js';
+import { resultError } from './refusal.js';
 
 /**
  * Persistent (warm) `claude` sessions for the hot, frequent, *stateless*
@@ -214,7 +215,11 @@ class WarmSession {
     if (evt?.type === 'result') {
       turn.finalResult = typeof evt.result === 'string' ? evt.result : '';
       const text = turn.finalResult || turn.acc;
-      if (evt.subtype === 'success' || text.trim().length > 0) {
+      const failure = resultError(evt);
+      if (failure) {
+        // Half an answer, or a limit message. The caller tries once more cold.
+        this.settle(turn, new Error(failure));
+      } else if (evt.subtype === 'success' || text.trim().length > 0) {
         this.settle(turn, null, text);
       } else {
         // Error result with no text (e.g. error_max_turns): reject so the caller

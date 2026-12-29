@@ -161,7 +161,16 @@ test('verified admission feeds the actual engine and archives the desktop sessio
   assert.equal((await send('/v1/desk/projects', { ...native, 'x-forwarded-for': 'another' })).code, 403);
   for (const path of ['debug', 'transcribe', 'sessions', '../debug', 'present'])
     assert.equal((await send('/v1/desk/' + path, native)).code, 404);
-  assert.equal((await send('/v1/desk/settings', native, { summaryAutoWrite: false })).code, 404);
+  // Settings and chat are native screens now. Creating files or real mail windows is not.
+  assert.equal((await send('/v1/desk/settings', native)).code, 200);
+  assert.equal((await send('/v1/desk/settings', same, { summaryAutoWrite: false })).code, 403);
+  // Shortening how long meetings are kept deletes them. No spelling of the path gets there.
+  for (const path of ['/v1/desk/settings', '/v1/desk/settings?x=1', '/v1/desk/settings/', '/v1/desk//settings'])
+    assert.notEqual((await send(path, native, { retentionDays: 7 })).code, 200, path);
+  assert.equal(JSON.parse((await send('/v1/desk/settings', native)).data).settings.retentionDays, 3650);
+  assert.equal(JSON.parse((await send('/v1/desk/present/chat?session=' + 'none', native)).data).error !== undefined, true);
+  for (const path of ['present/follow-up/mail-open', 'present/actions/publish', 'meeting/start'])
+    assert.equal((await send('/v1/desk/' + path, native, {})).code, 404);
   assert.equal(JSON.parse((await send('/v1/desk/duo/status', native)).data).phase, 'idle');
   for (const headers of [
     peer,

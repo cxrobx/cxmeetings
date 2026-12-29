@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 
-type Tool = 'file_task' | 'compose_draft' | 'edit_draft' | 'open_draft';
+type Tool = 'file_task' | 'search_tasks' | 'compose_draft' | 'edit_draft' | 'open_draft';
 
 // Exactly one call on the installed app's stdio transport. Neither tool names
 // nor binaries come from HTTP. Keep message bodies out of argv and logs.
@@ -12,7 +12,7 @@ export function localTool(
   args: Record<string, unknown>,
   timeoutMs = 45_000,
 ): Promise<string> {
-  const tasks = name === 'file_task';
+  const tasks = name === 'file_task' || name === 'search_tasks';
   const app = tasks ? 'CXTasks' : 'CXMail';
   return new Promise((resolve, reject) => {
     if (!existsSync(bin)) return reject(new Error(`${app} is not installed.`));

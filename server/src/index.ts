@@ -1187,7 +1187,9 @@ async function handleInboundMessage(message: InboundMessage, reply?: ReplyFn): P
       rollingSummaryWordCount = 0;
       if (rollingSummaryTimer) clearInterval(rollingSummaryTimer);
       rollingSummaryTimer = setInterval(async () => {
-        if (!sessionActive || !sessionStore) return;
+        // One at a time. Stop cancels only the refresh it knows about.
+        if (!sessionActive || !sessionStore || rollingSummaryAbort) return;
+        const store = sessionStore;
 
         const transcriptRecords = sessionStore.getTranscript();
         const currentWordCount = transcriptRecords.reduce((sum, r) => sum + (r.wordCount || 0), 0);
@@ -1222,11 +1224,13 @@ async function handleInboundMessage(message: InboundMessage, reply?: ReplyFn): P
               // refreshes onto a second file under tomorrow's date.
               startedAt: session?.startedAt,
               attendees: session?.attendees,
+              _rolling: true,
             },
             abort.signal,
           ));
 
-          if (result.success && !abort.signal.aborted) {
+          // A late one never lands in the next meeting.
+          if (result.success && !abort.signal.aborted && sessionStore === store) {
             if (rollingSummaryId) {
               // Update existing card in-place
               registry.replaceActionResult(rollingSummaryId, result);
@@ -1445,6 +1449,7 @@ async function handleInboundMessage(message: InboundMessage, reply?: ReplyFn): P
             const reviewParams = buildReviewParams({
               transcriptRecords,
               title: session?.title,
+              startedAt: session?.startedAt,
               sessionId: sessionStore.id,
               agendaSummary:
                 lastAgendaStatus && lastAgendaStatus.items.length > 0
@@ -1779,6 +1784,7 @@ async function handleInboundMessage(message: InboundMessage, reply?: ReplyFn): P
         const reviewParams = buildReviewParams({
           transcriptRecords,
           title: session?.title,
+          startedAt: session?.startedAt,
           sessionId: sessionStore.id,
           agendaSummary:
             lastAgendaStatus && lastAgendaStatus.items.length > 0

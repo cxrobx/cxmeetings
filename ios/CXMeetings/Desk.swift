@@ -207,7 +207,10 @@ final class Desk {
   var page = HomePage()
   var phone = [Invite]()
   var meetings = [Meeting]()
+  /// The mini has said what is coming up. Until then an empty page isn't a free day.
   var loaded = false
+  /// The last try got everything. Otherwise the next check asks again.
+  private(set) var current = false
   var offline: String?
   var error: String?
   var palette: Palette
@@ -217,6 +220,15 @@ final class Desk {
   /// The meeting that just ended, for the notes screen.
   var ended: String?
   let live = LiveFeed()
+  /// His own ticks, kept over the mini's copy until a newer copy agrees. Home and
+  /// every meeting read them here, so they never disagree.
+  private(set) var marks = [String: Bool]()
+  @ObservationIgnored private var sending = Set<String>()
+  /// Counts taps on a line. Done, reopened and done again is a new tap, not the first one.
+  @ObservationIgnored private var taps = [String: Int]()
+  @ObservationIgnored private var talks = [String: Talk]()
+  @ObservationIgnored private var asks = 0
+  @ObservationIgnored private(set) lazy var preferences = Preferences(desk: self)
 
   private static let look = "appearance"
   init() {
@@ -234,6 +246,10 @@ final class Desk {
     try JSONDecoder().decode(T.self, from: await mini.send(path, body: nil))
   }
 
+  func post<T: Decodable>(_ path: String, _ body: [String: Any]) async throws -> T {
+    try JSONDecoder().decode(T.self, from: await mini.send(path, body: body))
+  }
+
   func loadLook() async {
     guard let data = try? await mini.send("appearance", body: nil),
       let look = try? JSONDecoder().decode(Appearance.self, from: data)
@@ -243,13 +259,36 @@ final class Desk {
     if next != palette { palette = next }
   }
 
+  /// What is still open, without the lines he just ticked.
+  var promises: [Promised] { page.promises.filter { marks[$0.id] != true } }
+
+  /// One thread per meeting. It outlives its sheet, so a question that didn't
+  /// get through is still there when the sheet opens again.
+  func talk(_ session: String) -> Talk {
+    if let talk = talks[session] { return talk }
+    let talk = Talk(mini: mini, session: session)
+    talks[session] = talk
+    return talk
+  }
+
   func loadHome() async {
-    async let home: HomePage = get("home")
     async let past: [Meeting] = get("library")
-    if let rows = try? await past { meetings = rows }
-    if let next = try? await home { page = next }
+    async let home = readHome()
+    let rows = try? await past
+    let next = await home
+    if let rows { meetings = rows }
     phone = PhoneCalendar.upcoming()
-    loaded = true
+    loaded = loaded || next
+    current = rows != nil && next
+  }
+
+  /// Only the newest answer counts. An older one may have left before a tick.
+  private func readHome() async -> Bool {
+    asks += 1
+    let mine = asks
+    guard let next: HomePage = try? await get("home"), mine == asks else { return false }
+    page = next
+    return true
   }
 
   /// Returns after one check. The app calls it on a timer while on screen.
@@ -264,6 +303,8 @@ final class Desk {
       capture = next
     } catch {
       if Task.isCancelled { return }
+      // Whatever is on screen may be old by the time the mini answers again.
+      current = false
       offline =
         (error as? ConnectionError)?.localizedDescription ?? "Can’t reach the mini. Check Tailscale."
       return
@@ -308,20 +349,44 @@ final class Desk {
     }
   }
 
-  func finish(_ item: Promised) async {
-    guard let i = page.promises.firstIndex(of: item) else { return }
-    page.promises.remove(at: i)
-    do {
-      _ = try await mini.send("promise", body: ["id": item.id, "done": true])
-    } catch {
-      page.promises.insert(item, at: min(i, page.promises.count))
-      self.error = "Couldn’t save that on the mini. Try again."
+  static let unsaved = "Couldn’t save that on the mini. Try again."
+
+  /// A tick turns at once. Quick taps on one line reach the mini in order, so the
+  /// last one wins wherever it was made. False when it didn't get through.
+  func tick(_ id: String, _ done: Bool) async -> Bool {
+    marks[id] = done
+    taps[id, default: 0] += 1
+    guard sending.insert(id).inserted else { return true }
+    var kept: Bool?
+    while let next = marks[id], next != kept {
+      let tap = taps[id]
+      do {
+        _ = try await mini.send("promise", body: ["id": id, "done": next])
+        kept = next
+      } catch {
+        // Tapped again while it was on its way. The newer tap still has to go.
+        if taps[id] != tap {
+          kept = nil
+          continue
+        }
+        // Only the answer may have been lost, so the mini gets asked, not guessed.
+        sending.remove(id)
+        marks[id] = nil
+        current = false
+        return false
+      }
     }
+    // Before the next wait, so a tap from now on sends itself.
+    sending.remove(id)
+    _ = await readHome()
+    return true
   }
 
-  func reopen(_ item: Promised) async {
-    _ = try? await mini.send("promise", body: ["id": item.id, "done": false])
-    if let next: HomePage = try? await get("home") { page = next }
+  /// The mini's copy of these lines arrived. Ticks it agrees with are done.
+  func settle(_ steps: [Step]) {
+    for step in steps where marks[step.id] == step.done && !sending.contains(step.id) {
+      marks[step.id] = nil
+    }
   }
 }
 

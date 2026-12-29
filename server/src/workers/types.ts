@@ -1,3 +1,6 @@
+/** Claude's time for one read of a whole meeting. Three hours of talk takes minutes. */
+export const FULL_READ_MS = 600_000;
+
 export interface WorkerCapabilities {
   network: 'none' | 'anthropic-only' | 'web-search' | 'unrestricted';
   filesystem: { read: string[]; write: string[] };

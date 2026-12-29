@@ -28,6 +28,10 @@ export interface TaskDraft {
   state: TaskDraftState;
   taskRef?: string;
   taskId?: string;
+  /** Filed by another copy of this meeting, so the task may say something else. */
+  elsewhere?: boolean;
+  /** What this copy last sent to CXTasks. A task found later says this, not newer edits. */
+  sent?: Pick<TaskDraft, 'title' | 'body' | 'priority' | 'due' | 'people'>;
   error?: string;
   createdAt: number;
 }
@@ -86,6 +90,7 @@ export const TASK_DRAFT_TABLE_SQL = `
     taskRef TEXT,
     taskId TEXT,
     error TEXT,
+    filing TEXT,
     createdAt INTEGER NOT NULL
   );
   CREATE INDEX IF NOT EXISTS idx_task_draft_message ON task_draft(messageId);
@@ -114,6 +119,13 @@ function fromRow(row: Record<string, any>): TaskDraft {
   if (row.taskRef) d.taskRef = row.taskRef;
   if (row.taskId) d.taskId = row.taskId;
   if (row.error) d.error = row.error;
+  try {
+    const { sent, elsewhere } = JSON.parse(String(row.filing ?? '{}'));
+    if (sent) d.sent = sent;
+    if (elsewhere) d.elsewhere = true;
+  } catch {
+    /* the draft reads fine without it */
+  }
   return d;
 }
 
@@ -135,15 +147,19 @@ export function writeTaskDraft(dbPath: string, sessionId: string, d: TaskDraft):
   try {
     db.pragma('busy_timeout = 3000');
     db.exec(TASK_DRAFT_TABLE_SQL);
+    // A meeting from before drafts kept what was sent.
+    if (!(db.pragma('table_info(task_draft)') as Array<{ name: string }>).some((c) => c.name === 'filing'))
+      db.exec('ALTER TABLE task_draft ADD COLUMN filing TEXT');
     db.prepare(
-      `INSERT INTO task_draft (id, sessionId, messageId, source, title, body, priority, due, people, state, taskRef, taskId, error, createdAt)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO task_draft (id, sessionId, messageId, source, title, body, priority, due, people, state, taskRef, taskId, error, filing, createdAt)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET title = excluded.title, body = excluded.body, priority = excluded.priority,
          due = excluded.due, people = excluded.people, state = excluded.state, taskRef = excluded.taskRef,
-         taskId = excluded.taskId, error = excluded.error`,
+         taskId = excluded.taskId, error = excluded.error, filing = excluded.filing`,
     ).run(
       d.id, sessionId, d.messageId, d.source, d.title, d.body, d.priority, d.due, JSON.stringify(d.people), d.state,
-      d.taskRef ?? null, d.taskId ?? null, d.error ?? null, d.createdAt,
+      d.taskRef ?? null, d.taskId ?? null, d.error ?? null,
+      d.sent || d.elsewhere ? JSON.stringify({ sent: d.sent, elsewhere: d.elsewhere }) : null, d.createdAt,
     );
   } finally {
     db.close();

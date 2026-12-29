@@ -84,21 +84,28 @@ export function readChat(dbPath: string): ChatMessage[] {
   }
 }
 
-/** Insert or replace one message (a streamed answer is written when it ends). */
-export function writeChat(dbPath: string, sessionId: string, m: ChatMessage): void {
+/**
+ * Insert or replace messages (a streamed answer is written when it ends). All
+ * of them or none: a question without its answer's row would look answered.
+ */
+export function writeChat(dbPath: string, sessionId: string, ...messages: ChatMessage[]): void {
   const db = new Database(dbPath);
   try {
     db.pragma('busy_timeout = 3000');
     db.exec(CHAT_TABLE_SQL);
-    db.prepare(
+    const put = db.prepare(
       `INSERT INTO chat_message (id, sessionId, role, content, attachments, origin, state, error, via, createdAt)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET content = excluded.content, state = excluded.state,
          error = excluded.error, via = excluded.via`,
-    ).run(
-      m.id, sessionId, m.role, m.content, JSON.stringify(m.attachments ?? []), m.origin, m.state,
-      m.error ?? null, m.via ?? '', m.createdAt,
     );
+    db.transaction(() => {
+      for (const m of messages)
+        put.run(
+          m.id, sessionId, m.role, m.content, JSON.stringify(m.attachments ?? []), m.origin, m.state,
+          m.error ?? null, m.via ?? '', m.createdAt,
+        );
+    }).immediate();
   } finally {
     db.close();
   }

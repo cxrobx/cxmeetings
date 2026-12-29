@@ -50,8 +50,8 @@ struct SetupView: View {
       }
       .scrollDismissesKeyboard(.interactively)
       .background(palette.background)
-      .safeAreaBar(edge: .bottom) { actions }
-      .scrollEdgeEffectStyle(.soft, for: .bottom)
+      .floor { actions }
+      .scrollEdgeEffectStyle(.soft, for: .top)
       .navigationTitle(draft.title.isEmpty ? "New call" : draft.title)
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
@@ -107,7 +107,7 @@ struct SetupView: View {
         Spacer()
         if !draft.brief.isEmpty {
           Button("Read the brief") { showBrief = true }
-            .font(.small).foregroundStyle(palette.text).frame(minHeight: 44)
+            .font(.small).foregroundStyle(palette.text).buttonStyle(TapButton(edge: .trailing))
         }
       }
       ForEach($draft.agenda) { $line in
@@ -117,7 +117,7 @@ struct SetupView: View {
           Button("Remove", systemImage: "minus.circle") {
             draft.agenda.removeAll { $0.id == line.id }
           }
-          .labelStyle(.iconOnly).foregroundStyle(palette.faint).frame(width: 32, height: 44)
+          .labelStyle(.iconOnly).foregroundStyle(palette.faint).buttonStyle(TapButton(edge: .trailing))
         }
       }
       if working != nil {
@@ -129,9 +129,8 @@ struct SetupView: View {
           Button("Stop") {
             working?.cancel()
             working = nil
-          }.font(.small).foregroundStyle(palette.text)
+          }.font(.small).foregroundStyle(palette.text).buttonStyle(TapButton(edge: .trailing))
         }
-        .frame(minHeight: 44)
       } else {
         HStack(spacing: 10) {
           Button("Add item", systemImage: "plus") {
@@ -203,7 +202,7 @@ struct SetupView: View {
           Spacer()
           Button("Remove", systemImage: "minus.circle") {
             draft.files.removeAll { $0.id == file.id }
-          }.labelStyle(.iconOnly).foregroundStyle(palette.faint).frame(width: 44, height: 44)
+          }.labelStyle(.iconOnly).foregroundStyle(palette.faint).buttonStyle(TapButton(edge: .trailing))
         }
       }
       Button("Add files from this iPhone", systemImage: "paperclip") { choosing = true }

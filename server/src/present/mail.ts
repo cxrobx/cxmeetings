@@ -1,6 +1,6 @@
 import type { Request, Response } from 'express';
 import { addresses, digest, envelope, mailAccounts, openDraft, writeDraft } from '../cxmail/drafts.js';
-import { mailReceipt, changeBoard } from '../session/follow-up.js';
+import { mailReceipt, changeBoard, emailRev, keepEmail, type Saved } from '../session/follow-up.js';
 
 const writing = new Set<string>();
 
@@ -31,12 +31,32 @@ export async function mailAction(req: Request, res: Response, dir: string) {
   if (!fields || typeof body.text !== 'string' || body.text.length > 16000 || body.text.includes('\0'))
     return fail(400, 'Check the fields and keep the message to 16,000 characters or fewer.');
   const draft = { ...fields, text: body.text };
+  // Every editor says which save it started from, and counts its own. So a save
+  // it stopped waiting for can't land on a newer one of its own, and nobody
+  // writes over edits made on the other device without seeing them.
+  const by = typeof body.by === 'string' ? body.by.slice(0, 64) : '';
+  const late = (s: Saved) => {
+    const now = emailRev(s);
+    // A page from before saves were counted can't know what it would replace.
+    if (!Number.isInteger(body.rev)) return !!s.emailBy;
+    if (by && by === s.emailBy && now === s.emailRev && Number.isInteger(body.seq))
+      return body.seq < (s.emailSeq ?? 0);
+    return body.rev !== now;
+  };
+  const keep = (s: Saved) => {
+    rev = keepEmail(s, draft.text, body.subject != null ? fields : null, by, Number.isInteger(body.seq) ? body.seq : 0);
+  };
+  let old = false;
+  let rev = 0;
+  const newer = () => fail(412, 'This email was changed on another device.');
   if (op === 'email') {
     changeBoard(dir, (s) => {
-      s.email = draft.text;
-      if (body.subject != null) s.envelope = fields;
+      old = late(s);
+      if (old) return;
+      keep(s);
     });
-    return res.json({ mailChanges: !!previous && digest(draft) !== previous.digest });
+    if (old) return newer();
+    return res.json({ rev, mailChanges: !!previous && digest(draft) !== previous.digest });
   }
   if (op !== 'mail-save') return res.sendStatus(400);
   if (!draft.subject.trim() || !draft.text.trim()) return fail(400, 'Add a subject and message first.');
@@ -47,19 +67,20 @@ export async function mailAction(req: Request, res: Response, dir: string) {
     return fail(400, 'Use email addresses separated by commas, or leave To blank.');
   if (!mailAccounts().some((a) => a.id === draft.account)) return fail(400, 'Choose an active CXMail account.');
   if (previous && (previous.account !== draft.account || previous.uid !== body.uid || previous.id !== body.id))
-    return fail(409, 'This draft changed. Reopen the meeting before updating it.');
+    return fail(412, 'This draft was changed on another device.');
   if (!previous && (body.id || body.uid)) return fail(409, 'Reopen the meeting to check this draft.');
 
   // Save the local copy before the handoff. An interrupted create may already
   // have reached IMAP, so require a deliberate check before trying again.
   let uncertain = false;
   changeBoard(dir, (s) => {
+    old = late(s);
     uncertain = !!s.mailPending && body.checked !== true;
-    if (uncertain) return;
-    s.email = draft.text;
-    s.envelope = fields;
+    if (old || uncertain) return;
+    keep(s);
     s.mailPending = true;
   });
+  if (old) return newer();
   if (uncertain) return fail(409, 'Check CXMail Drafts before trying again.');
   writing.add(dir);
   try {
@@ -68,7 +89,7 @@ export async function mailAction(req: Request, res: Response, dir: string) {
       s.mailReceipt = receipt;
       delete s.mailPending;
     });
-    return res.json({ receipt });
+    return res.json({ rev, receipt });
   } catch (error) {
     if (error instanceof Error && error.message === 'Draft changed in CXMail.') {
       changeBoard(dir, (s) => {

@@ -15,9 +15,13 @@ const routes = {
 };
 
 const nativeRoutes = {
-  GET: /^\/(?:projects|settings|transcript|coach\/standing-goals|context-sources|present\/actions|duo\/status)$/,
-  POST: /^\/(?:agenda\/extract|meeting\/prep)$/,
+  GET: /^\/(?:projects|settings|transcript|coach\/standing-goals|context-sources|present\/(?:actions|chat|follow-up\/board)|duo\/status)$/,
+  POST: /^\/(?:agenda\/extract|meeting\/prep|settings|present\/(?:chat(?:\/cancel|\/task\/(?:file|dismiss|pulse))?|follow-up\/(?:edit|draft|history|email|mail-accounts|mail-save)))$/,
 };
+
+// What the phone's Settings screen owns. How long meetings are kept is not on
+// it: shortening that deletes them at once.
+const owned = ['evalCadenceMs', 'suggestionTtlMs', 'monitorDefaults', 'summaryAutoWrite', 'matchVaultAppearance'];
 
 export function dashboard({ desktop, meet, host, sync }) {
   const origin = 'https://' + host;
@@ -37,18 +41,41 @@ export function dashboard({ desktop, meet, host, sync }) {
   // Called by the gateway after it has checked the owner, device and app.
   function native(req, res) {
     const url = req.url.slice('/v1/desk'.length);
-    if (!nativeRoutes[req.method]?.test(url.split('?')[0])) return false;
+    const path = url.split('?')[0];
+    if (!nativeRoutes[req.method]?.test(path)) return false;
     if (req.method === 'POST' && req.headers['content-type'] !== 'application/json') return false;
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
-    if (url === '/duo/status') {
+    if (path === '/duo/status') {
       res.setHeader('Content-Type', 'application/json');
       res.end(JSON.stringify({ ...meet.status(), sync: sync?.status() }));
       return true;
     }
     req.url = url;
-    desktop.app(req, res);
+    // Proof of local access for the mail routes, set here and never by a header.
+    res.locals = { duoDashboard: true };
+    if (path === '/settings' && req.method === 'POST') void change(req, res);
+    else desktop.app(req, res);
     return true;
+  }
+
+  async function change(req, res) {
+    const refuse = () => {
+      if (!res.destroyed) res.writeHead(400).end();
+    };
+    try {
+      let text = '';
+      for await (const chunk of req) if ((text += chunk).length > 2000) return refuse();
+      const body = JSON.parse(text);
+      const names = body && typeof body === 'object' ? Object.keys(body) : [];
+      if (!names.length || !names.every((name) => owned.includes(name))) return refuse();
+      // Already read, so the desktop's own parser leaves it alone.
+      req.body = body;
+      req._body = true;
+      desktop.app(req, res);
+    } catch {
+      refuse();
+    }
   }
 
   async function request(req, res) {

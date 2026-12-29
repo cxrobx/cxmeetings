@@ -1,6 +1,7 @@
 import { readFileSync, writeFileSync, renameSync, existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
+import { duoHost } from './session/root.js';
 
 /**
  * User-tunable server settings, persisted to ~/.meeting-copilot/settings.json.
@@ -72,7 +73,8 @@ function defaults(): CopilotSettings {
     // Coach is the primary in-meeting product loop. Fact-check remains opt-in
     // because it can invoke web verification and is materially more expensive.
     monitorDefaults: { coach: true, factcheck: false },
-    retentionDays: envNumber('RETENTION_DAYS') ?? 90,
+    // The mini is where meetings are kept, so nothing ages out of it by default.
+    retentionDays: envNumber('RETENTION_DAYS') ?? (duoHost ? CLAMPS.retentionDays.max : 90),
     summaryAutoWrite: true,
     matchVaultAppearance: true,
     showFilterBar: false,
@@ -85,11 +87,11 @@ function sanitize(raw: Partial<CopilotSettings>): CopilotSettings {
   const merged: CopilotSettings = {
     evalCadenceMs:
       typeof raw.evalCadenceMs === 'number' && Number.isFinite(raw.evalCadenceMs)
-        ? clamp(raw.evalCadenceMs, CLAMPS.evalCadenceMs)
+        ? clamp(Math.round(raw.evalCadenceMs), CLAMPS.evalCadenceMs)
         : base.evalCadenceMs,
     suggestionTtlMs:
       typeof raw.suggestionTtlMs === 'number' && Number.isFinite(raw.suggestionTtlMs)
-        ? clamp(raw.suggestionTtlMs, CLAMPS.suggestionTtlMs)
+        ? clamp(Math.round(raw.suggestionTtlMs), CLAMPS.suggestionTtlMs)
         : base.suggestionTtlMs,
     monitorDefaults: {
       coach: typeof raw.monitorDefaults?.coach === 'boolean' ? raw.monitorDefaults.coach : base.monitorDefaults.coach,

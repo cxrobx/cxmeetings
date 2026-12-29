@@ -213,3 +213,54 @@ test('Duo replay uses desktop Markdown, hides superseded drafts and tags transcr
   assert.deepEqual(meeting.cards.map((c) => c.body).sort(), ['# Notes', '## Scorecard']);
   assert.ok(meeting.segments[0].signals.includes('question'));
 });
+
+test('the phone’s settings never touch how long meetings are kept, and nothing is rewritten during a call', async (t) => {
+  const { archive } = setup(t);
+  const { dashboard } = await import('./dashboard.mjs');
+  const reached = [];
+  let phase = 'idle';
+  const started = [];
+  const server = api({
+    owner: 'o',
+    devices: new Set(['d']),
+    host: 'mini.test',
+    account: 'meet@example.invalid',
+    library: archive,
+    sessions: { snapshot: () => ({ phase: 'idle' }) },
+    dashboard: dashboard({
+      desktop: { app: (req, res) => (reached.push(req.body), res.end('{}')) },
+      meet: { status: () => ({ phase }) },
+      host: 'mini.test',
+    }),
+    rewrite: { start: (...args) => !!started.push(args), of: () => ({}) },
+  });
+  server.prependListener('request', (req) => {
+    req.headersDistinct.host = ['mini.test'];
+    req.headers.host = 'mini.test';
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => server.close());
+  const post = async (path, body) =>
+    (
+      await fetch('http://127.0.0.1:' + server.address().port + path, {
+        method: 'POST',
+        headers: {
+          'X-CXMeetings': 'ios-v1',
+          'tailscale-user-login': 'o',
+          'x-forwarded-for': 'd',
+          'content-type': 'application/json',
+        },
+        body: typeof body === 'string' ? body : JSON.stringify(body),
+      })
+    ).status;
+  for (const bad of [{ retentionDays: 7 }, { summaryAutoWrite: true, retentionDays: 7 }, {}, null, '{', 'x'.repeat(3000)])
+    assert.equal(await post('/v1/desk/settings', bad), 400);
+  assert.deepEqual(reached, []);
+  assert.equal(await post('/v1/desk/settings', { monitorDefaults: { coach: true } }), 200);
+  assert.deepEqual(reached, [{ monitorDefaults: { coach: true } }]);
+  assert.equal(await post('/v1/rewrite', { id: 'x', kind: 'summary' }), 200);
+  phase = 'live';
+  assert.equal(await post('/v1/rewrite', { id: 'x', kind: 'summary' }), 409);
+  assert.deepEqual(started, [['x', 'summary']]);
+});

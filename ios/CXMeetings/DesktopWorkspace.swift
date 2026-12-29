@@ -17,11 +17,10 @@ enum DashboardOrigin {
   }
 }
 
-/// The desktop dashboard itself, for everything the native screens leave out:
-/// follow-up, drafts, publishing, Stage, evidence and Settings.
+/// The Mac dashboard itself, for what the native screens leave out: Stage,
+/// publishing, mockups and evidence.
 struct DesktopWorkspace: View {
   var session: String?
-  var pane = ""
   @Binding var simple: Bool
   @State private var failed = false
   @State private var loading = true
@@ -39,22 +38,19 @@ struct DesktopWorkspace: View {
       ZStack {
         DesktopPage(
           spread: Spread.layout(geometry), simple: $simple,
-          failed: $failed, loading: $loading, reader: $reader, session: session, pane: pane
+          failed: $failed, loading: $loading, reader: $reader, session: session
         )
         .id(reload)
         .opacity(loading ? 0 : 1)
         if loading { ProgressView() }
         if failed {
-          ContentUnavailableView {
-            Label("Can’t reach the mini", systemImage: "macmini")
-          } description: {
-            Text("Check Tailscale and the mini. If a call was live, it may still be recording.")
-          } actions: {
-            Button("Try again") {
-              failed = false
-              loading = true
-              reload = UUID()
-            }.buttonStyle(GlassButton(compact: true))
+          EmptyNote(
+            "Can’t reach the mini", symbol: "macmini",
+            "Check Tailscale and the mini. If a call was live, it may still be recording."
+          ) {
+            failed = false
+            loading = true
+            reload = UUID()
           }.background(palette.background)
         }
       }
@@ -80,25 +76,6 @@ struct DesktopWorkspace: View {
   }
 }
 
-/// The meeting's chat thread, with attachments, web answers and task drafts.
-struct ChatSheet: View {
-  let session: String?
-  @Environment(\.dismiss) private var dismiss
-  var body: some View {
-    NavigationStack {
-      DesktopWorkspace(session: session, pane: "chat", simple: .constant(false))
-        .navigationTitle("Chat")
-        .toolbar {
-          ToolbarItem(placement: .cancellationAction) {
-            Button("Close", systemImage: "xmark") { dismiss() }
-          }
-        }
-    }
-    .presentationDetents([.large])
-    .privacySensitive()
-  }
-}
-
 private struct DesktopPage: UIViewRepresentable {
   let spread: Spread?
   @Binding var simple: Bool
@@ -107,9 +84,7 @@ private struct DesktopPage: UIViewRepresentable {
   @Binding var reader: DesktopWorkspace.Reader?
   var document: URL?
   var session: String?
-  var pane = ""
   @Environment(\.openURL) var openURL
-  @Environment(\.dismiss) var dismiss
 
   func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -164,7 +139,7 @@ private struct DesktopPage: UIViewRepresentable {
       if let session = parent.session, UUID(uuidString: session) != nil {
         url.queryItems = [.init(name: "session", value: session)]
       }
-      url.fragment = "app" + (parent.pane.isEmpty ? "" : "-" + parent.pane)
+      url.fragment = "app"
       return url.url!
     }
 
@@ -297,10 +272,6 @@ private struct DesktopPage: UIViewRepresentable {
       case "simple":
         replyHandler(true, nil)
         parent.simple = true
-        return
-      case "close":
-        replyHandler(true, nil)
-        parent.dismiss()
         return
       case "draft":
         guard let id = body["id"] as? String, let uuid = UUID(uuidString: id),

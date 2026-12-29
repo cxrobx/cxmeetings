@@ -7,8 +7,10 @@ A native SwiftUI app in the Mac app's font and vault colors. The mini runs the d
 - **Home** opens on the next call with its agenda, then promises still open from past calls, then recent meetings. The bar at the bottom takes a pasted Meet link or code. The next call comes from the mini's staged preps and invites, and from the phone's calendar once you allow it.
 - **Promises** are the action items your past summaries assign to you. Marking one done is kept on the mini in `~/.meeting-copilot/duo-done.json`. It changes no meeting or CXTasks task.
 - **In a call** the line to say comes first, then approvals and finished cards, with the agenda and transcript beside them on the inside display. iOS puts the controls in the Duo's side strip.
-- **After a call** the meeting opens with its summary, review and transcript.
-- **Full workspace** in the menus opens the full Mac dashboard, for Follow-up, Mockup, Code, Stage, publishing and Settings.
+- **After a call** the meeting opens on four tabs. **Notes** is the summary. **Review** leads with the three scores, how each moved since the last call, and what to try next time. **To do** lists the notes' next steps, the follow-up email and the lines the tracker heard. If the email was changed on another device, it asks which version to keep. **Transcript** can be searched, and sits beside the other tabs on the inside display.
+- **Chat** is the meeting's one thread. It works during a call and after it. An answer finishes on the mini when the phone locks, and a question you typed stays put when you close the chat or lose the connection. Touch and hold a transcript line to ask about it.
+- **Settings** holds the coach, pace and Obsidian choices kept on the mini, plus this iPhone's calendar and reminder.
+- **Open the Mac dashboard** in the menus opens the web dashboard, for Stage, mockups, publishing, evidence and editing a tracked line.
 
 ## Join a call
 
@@ -20,7 +22,11 @@ A native SwiftUI app in the Mac app's font and vault colors. The mini runs the d
 
 For a call without automatic AI or desktop sync, select **Transcript only** before starting. The separate lightweight client has saving off by default. A manually saved transcript stays on the mini. Unsaved results expire five minutes after stop. Only a confirmed coach request uses AI in this mode.
 
-## In the full workspace
+## Notes and reviews written again
+
+**Write the notes** appears when a call has none, for example because Claude was at its plan limit when it ended. **Review this call** and **Review it again** do the same for the review. The phone sends `POST /v1/rewrite` and the mini does the work (`server/duo/rewrite.mjs`), two at a time, for up to 15 minutes. The meeting's own `rewrites` field says how it is going. A failure or a limit message never replaces a saved page. It refuses while the call is still going, and asks you to try again if the transcript changed while it was writing. Redacted lines are left out. Notes written this way stay with the meeting, because the vault only accepts a note from a call as it ends.
+
+## In the Mac dashboard
 
 The inside display keeps the transcript beside the meeting. On the outside display use **Transcript**, **Coach & cards** and **Outline**. **Stage** shows the desktop prompter. **Chat** keeps a thread with the meeting. The coach offers Quiet, Glance and Full, plus on-demand checks, automatic suggestions and a five-minute pulse. Fact-checking is optional in Settings. Suggestions require approval. **Research** starts a quick answer and deeper research. **More** contains Summary, Analysis, Mockup and Code. Generated code is available on the card.
 
@@ -30,10 +36,10 @@ The lock screen shows a local Live Activity without meeting names or text. Its s
 
 ## Data and access
 
-- The full workspace uses the Claude subscription for meeting text and selected context. Cloud audio and metered APIs are disabled on this host. The mini does not save raw audio. Summaries stay with the meeting even if vault filing fails.
+- The Mac dashboard and the native screens use the Claude subscription for meeting text and selected context. Cloud audio and metered APIs are disabled on this host. The mini does not save raw audio. Summaries stay with the meeting even if vault filing fails.
 - On the mini, **Prep this meeting** can include up to three matching vault note excerpts in Claude’s context. **History** shows up to three matching earlier note excerpts locally until you attach one. These searches cover Markdown in `~/Documents/CX/Meetings` and its first two levels of subfolders.
 - **Settings → Summaries** controls automatic filing in that Meetings folder. Only the final summary of an informed desktop-mode call qualifies. Rehearsals, calls under 100 words, redacted sessions and calls at least half covered by CXNotes are skipped. Existing unrelated notes are preserved. The mini uses its local copy of the desktop naming preferences.
-- Syncthing continues to deliver laptop sessions to the mini’s receive-only `~/.meeting-copilot/sessions`. Completed, unredacted sessions are read as immutable snapshots into `~/.meeting-copilot/duo-sessions`. The mini never writes into the mirror or touches the Mac app’s listening ports.
+- Syncthing continues to deliver laptop sessions to the mini’s receive-only `~/.meeting-copilot/sessions`. Completed, unredacted sessions are read as immutable snapshots into `~/.meeting-copilot/duo-sessions`. The mini never writes into the mirror or touches the Mac app’s listening ports. A meeting it can only read from the mirror opens read-only on the phone (`editable: false`).
 - New desktop-mode calls are queued for the laptop after archiving. The mini uses the existing private `laptop` SSH alias and the laptop’s system Python. The first copy includes available prep, manifest and published link metadata. Subsequent sync covers action results, chat, task drafts and follow-up edits. It checks the last common revision inside a write transaction and leaves conflicting versions alone. The mini retries offline transfers every minute. A deletion stays local. Sync state lives in `~/.meeting-copilot/duo-archive.json`. Referenced evidence files must exist on the mini.
 - The launch agent binds only to loopback port 17895. Tailscale Serve terminates HTTPS. The gateway checks the owner, exact host and peer for both requests and WebSockets. The native app starts and stops capture through a separate channel. Its live feed (`/v1/live`) and the dashboard WebSocket cannot start or stop calls or inject speech. `/v1/desk/` passes a short list of the dashboard's own routes to the native screens (`nativeRoutes` in `server/duo/dashboard.mjs`) and refuses the rest. The dashboard only exposes its own routes and approved controls.
 

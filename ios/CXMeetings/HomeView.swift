@@ -3,24 +3,23 @@ import SwiftUI
 struct HomeView: View {
   @Bindable var desk: Desk
   let open: (Screen) -> Void
-  let simple: () -> Void
   @State private var draft: Draft?
   @State private var consent: Draft?
   @State private var link = ""
   @State private var finished: Promised?
-  @State private var alerts = UserDefaults.standard.bool(forKey: "deadlineAlerts")
   @State private var calendar = PhoneCalendar.allowed
   @FocusState private var typing: Bool
   @Environment(\.palette) private var palette
   @Environment(\.openURL) private var openURL
   @Environment(\.scenePhase) private var scene
+  @Environment(\.dynamicTypeSize) private var type
   @Environment(\.accessibilityReduceMotion) private var still
 
   private var calls: [Call] { desk.calls }
 
   var body: some View {
     GeometryReader { proxy in
-      let sides = Sides(proxy)
+      let sides = Sides(proxy, type: type)
       let edge: CGFloat = proxy.size.width < 500 ? 20 : 28
       ScrollView {
         if let sides {
@@ -50,42 +49,22 @@ struct HomeView: View {
       }
       .scrollDismissesKeyboard(.interactively)
       .refreshable { await desk.loadHome() }
-      .safeAreaBar(edge: .bottom) {
+      .floor {
         linkBar.padding(.leading, edge).padding(.trailing, sides == nil ? edge : 16)
           .column(sides == nil ? 720 : .infinity)
       }
-      .scrollEdgeEffectStyle(.soft, for: .bottom)
     }
     .background(palette.background.ignoresSafeArea())
     .toolbar {
       ToolbarItemGroup(placement: .topBarTrailing) {
         Button("Past meetings", systemImage: "magnifyingglass") { open(.library) }
-        Menu("More", systemImage: "slider.horizontal.3") {
-          Button("Settings", systemImage: "gearshape") { open(.workspace(nil, "settings")) }
-          Button("Full workspace", systemImage: "macwindow") { open(.workspace(nil, "")) }
-          Toggle("Remind me 5 minutes before the end", systemImage: "bell", isOn: $alerts)
-          if !calendar {
-            Button("Show calls from this iPhone’s calendar", systemImage: "calendar") {
-              Task { await useCalendar() }
-            }
-          }
-          Section {
-            Button("Transcript only, no AI", systemImage: "text.alignleft", action: simple)
-          }
-        }
+        Button("Settings", systemImage: "gearshape") { open(.settings) }
       }
     }
     .sheet(item: $draft) { item in
       SetupView(desk: desk, draft: item)
     }
     .consent($consent) { draft in Task { await desk.start(draft) } }
-    .onChange(of: alerts) { _, on in
-      if on {
-        Task { alerts = await LiveStatus.shared.authorize() }
-      } else {
-        UserDefaults.standard.set(false, forKey: "deadlineAlerts")
-      }
-    }
     .onChange(of: scene) { _, now in
       // Back from Meet: the only thing left is the consent and Start.
       if now == .active, let armed = desk.armed, consent == nil, draft == nil { consent = armed }
@@ -178,18 +157,18 @@ struct HomeView: View {
         }
       }
     }
-    if !desk.page.promises.isEmpty || finished != nil {
+    if !desk.promises.isEmpty || finished != nil {
       VStack(alignment: .leading, spacing: 4) {
         Caption("Still open from your calls")
-        ForEach(desk.page.promises.prefix(5)) { item in
+        ForEach(desk.promises.prefix(5)) { item in
           PromiseRow(item: item) {
             withAnimation(still ? nil : .snappy) { finished = item }
-            Task { await desk.finish(item) }
+            tick(item, true)
           } open: {
-            open(.meeting(item.meeting))
+            open(.meeting(item.meeting, pane: .next))
           }
           .transition(.opacity)
-          if item.id != desk.page.promises.prefix(5).last?.id { Rule() }
+          if item.id != desk.promises.prefix(5).last?.id { Rule() }
         }
         if let finished {
           HStack {
@@ -197,8 +176,8 @@ struct HomeView: View {
             Spacer()
             Button("Undo") {
               self.finished = nil
-              Task { await desk.reopen(finished) }
-            }.foregroundStyle(palette.text).frame(minHeight: 44)
+              tick(finished, false)
+            }.foregroundStyle(palette.text).buttonStyle(TapButton(edge: .trailing))
           }
           .font(.small)
         }
@@ -218,7 +197,7 @@ struct HomeView: View {
         }
         if desk.meetings.count > 6 {
           Button("All past meetings") { open(.library) }
-            .font(.small).foregroundStyle(palette.secondary).frame(minHeight: 44)
+            .font(.small).foregroundStyle(palette.secondary).buttonStyle(TapButton(edge: .leading))
         }
       }
     }
@@ -244,7 +223,7 @@ struct HomeView: View {
             useLink()
           }
         }
-        .labelStyle(.titleOnly).buttonBorderShape(.capsule).tint(palette.raised)
+        .labelStyle(.iconOnly).buttonBorderShape(.capsule).tint(palette.raised)
       } else {
         Button("Next", action: useLink).buttonStyle(PrimaryButton(compact: true))
           .disabled(Setup(link: link).code == nil)
@@ -256,6 +235,15 @@ struct HomeView: View {
   }
 
   // MARK: Actions
+
+  private func tick(_ item: Promised, _ done: Bool) {
+    Task {
+      if await !desk.tick(item.id, done) {
+        if finished == item { finished = nil }
+        desk.error = Desk.unsaved
+      }
+    }
+  }
 
   private func useLink() {
     guard Setup(link: link).code != nil else {
@@ -290,9 +278,13 @@ struct Sides {
   let left: CGFloat
   let gap: CGFloat
   let folded: Bool
-  @MainActor init?(_ proxy: GeometryProxy, share: CGFloat = 0.5, limit: CGFloat = 460) {
+  @MainActor init?(
+    _ proxy: GeometryProxy, share: CGFloat = 0.5, limit: CGFloat = 460, type: DynamicTypeSize
+  ) {
     guard let spread = Spread.layout(proxy), proxy.size.width > proxy.size.height else { return nil }
     folded = spread.gap > 0
+    // Very large text needs the whole width, but never runs across the fold.
+    if type.isAccessibilitySize, !folded { return nil }
     left = folded ? spread.left : min(limit, floor(proxy.size.width * share))
     gap = folded ? spread.gap : 32
   }
@@ -303,9 +295,13 @@ private struct NextCall: View {
   let join: () -> Void
   let edit: () -> Void
   @Environment(\.palette) private var palette
+  @Environment(\.dynamicTypeSize) private var type
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
-      HStack(alignment: .firstTextBaseline) {
+      let line = type.isAccessibilitySize
+        ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+        : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
+      line {
         if let start = call.start {
           TimelineView(.everyMinute) { context in
             Text(Call.until(start, call.end, now: context.date)).foregroundStyle(palette.accent)
@@ -313,7 +309,7 @@ private struct NextCall: View {
         } else {
           Text("Prepped").font(.strong).foregroundStyle(palette.accent)
         }
-        Spacer()
+        if !type.isAccessibilitySize { Spacer() }
         Text(call.hours).foregroundStyle(palette.secondary)
       }
       .font(.reading).monospacedDigit()
@@ -339,7 +335,9 @@ private struct NextCall: View {
         }
         .padding(.top, 18)
       }
-      HStack(spacing: 10) {
+      let row = type.isAccessibilitySize
+        ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
+      row {
         Button(call.code == nil ? "Add the Meet link" : "Join and start", action: join)
           .buttonStyle(PrimaryButton())
         Button(call.prep == nil ? "Prep" : "Edit prep", action: edit).buttonStyle(GlassButton())
@@ -366,7 +364,7 @@ private struct ArmedCard: View {
         Text("Join in Meet first").font(.strong).foregroundStyle(palette.accent)
         Spacer()
         Button("Cancel", action: cancel).font(.small).foregroundStyle(palette.secondary)
-          .frame(minHeight: 44)
+          .buttonStyle(TapButton(edge: .trailing))
       }
       Text(draft.title.isEmpty ? "Google Meet" : draft.title).font(.hero)
         .foregroundStyle(palette.text)
@@ -391,10 +389,10 @@ private struct PromiseRow: View {
   let open: () -> Void
   @Environment(\.palette) private var palette
   var body: some View {
-    HStack(alignment: .center, spacing: 0) {
+    HStack(alignment: .firstTextBaseline, spacing: 0) {
       Button(action: finish) {
-        Circle().strokeBorder(palette.faint, lineWidth: 1.6).frame(width: 21, height: 21)
-          .frame(width: 37, height: 44, alignment: .leading).contentShape(.rect.inset(by: -6))
+        Image(systemName: "circle").font(.heading).foregroundStyle(palette.faint)
+          .padding(.trailing, 10).frame(minWidth: 44, minHeight: 44, alignment: .leading).contentShape(.rect)
       }
       .buttonStyle(.plain).accessibilityLabel("Mark done: \(item.text)")
       Button(action: open) {
@@ -476,7 +474,13 @@ extension Meeting {
   }
   var date: Date? { startedAt.map { Date(timeIntervalSince1970: $0 / 1000) } }
   var day: String {
-    date?.formatted(.dateTime.month(.abbreviated).day()) ?? ""
+    guard let date else { return "" }
+    let days = Calendar.current.dateComponents(
+      [.day], from: Calendar.current.startOfDay(for: date), to: Calendar.current.startOfDay(for: .now)).day ?? 0
+    if days == 0 { return "Today" }
+    // Within a week the weekday says more than the date.
+    return (1..<7).contains(days)
+      ? date.formatted(.dateTime.weekday(.abbreviated)) : date.formatted(.dateTime.month(.abbreviated).day())
   }
 }
 

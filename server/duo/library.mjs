@@ -5,8 +5,10 @@ import { DatabaseSync } from 'node:sqlite';
 import Database from 'better-sqlite3';
 import { isSessionId } from '../dist/session/ids.js';
 import { detectSignals } from '../dist/present/signals.js';
-import { hideSupersededRollingSummaries } from '../dist/present/replay-actions.js';
+import { cardText, hideSupersededRollingSummaries, meetingNotes } from '../dist/present/replay-actions.js';
 import { SessionStore, pulseFromRow } from '../dist/session/store.js';
+
+const made = (a) => a.completedAt || a.createdAt || 0;
 
 // The desktop archive is a receive-only Syncthing replica. It must never be
 // opened with SessionStore, which creates files, upgrades schemas and writes
@@ -29,6 +31,9 @@ export function library(desktop, mobile) {
       if (!item) return;
       item.title = item.title?.trim() || 'Untitled meeting';
       item.source = root === desktop ? 'Mac' : 'Duo';
+      // The Mac's own copy can only be read here. Chat, tasks and email need the
+      // mini's, which arrives a little after the call ends.
+      item.editable = root !== desktop;
       item.count = db.prepare('SELECT count(*) AS n FROM transcript WHERE redacted=0').get().n;
       if (!detail) return item;
       const rows = (sql) => {
@@ -57,34 +62,26 @@ export function library(desktop, mobile) {
           at: s.createdAt,
         });
       for (const p of rows('SELECT * FROM pulse')) item.cards.push(pulseCard(pulseFromRow(p)));
-      const actions = rows('SELECT * FROM action WHERE result IS NOT NULL');
-      for (const a of hideSupersededRollingSummaries(actions)) {
+      const actions = hideSupersededRollingSummaries(
+        rows('SELECT * FROM action WHERE result IS NOT NULL').sort((a, b) => made(a) - made(b)),
+      );
+      const notes = meetingNotes(actions);
+      for (const a of actions) {
         try {
           const r = JSON.parse(a.result);
-          // Reviews put the actual scorecard in an artifact. The summary
-          // field is only a notification. Never forward HTML or file paths.
-          const markdown = Array.isArray(r?.artifacts)
-            ? r.artifacts
-                .filter((a) => a?.type === 'markdown' && typeof a.content === 'string')
-                .map((a) => a.content.trim())
-                .filter(Boolean)
-                .join('\n\n---\n\n')
-            : '';
-          const body = [
-            markdown,
-            r?.data?.markdown,
-            r?.markdown,
-            r?.data?.answer,
-            r?.data?.text,
-            r?.summary,
-          ].find((x) => typeof x === 'string' && x.trim());
+          // Notes or a review that never came are missing, not a page with an
+          // error on it. The app then offers to write them. Never forward HTML
+          // or file paths.
+          const body = cardText(a.type, r);
           if (body)
             item.cards.push({
               id: a.id,
               title: a.title || 'Meeting notes',
-              type: a.type,
+              // A summary asked for about one topic is not the meeting's notes.
+              type: a.type === 'summary' && a !== notes ? 'recap' : a.type,
               body,
-              at: a.completedAt || a.createdAt,
+              at: made(a),
+              ...(a.type === 'review' && r.data?.scores ? { review: r.data } : {}),
             });
         } catch {}
       }
