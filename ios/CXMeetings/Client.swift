@@ -199,7 +199,7 @@ struct Mini: Transport {
         return URL(string: "http://127.0.0.1:17897/v1/")!
       }
     #endif
-    return URL(string: "https://mini.example.ts.net:17895/v1/")!
+    return URL(string: "https://\(MiniHost.name):17895/v1/")!
   }
   private let session: URLSession = {
     let config = URLSessionConfiguration.ephemeral

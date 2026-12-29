@@ -19,3 +19,6 @@ build/
 .playwright-mcp/
 xcuserdata/
 *.xcuserstate
+
+# The Duo app's mini address (ios/MiniHost.example.swift)
+/ios/CXMeetings/MiniHost.swift

@@ -38,6 +38,7 @@
 		9E56C9C923EEE2D57BFD36DB /* MeetingAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 955D6E84E98091E97B8345F9 /* MeetingAttributes.swift */; };
 		A2D3C11ED2B8E37C06A18F89 /* jetbrains-mono-v24-latin-500.woff2 in Resources */ = {isa = PBXBuildFile; fileRef = 4C5314D75EE7A126FEF65BCB /* jetbrains-mono-v24-latin-500.woff2 */; };
 		A2E5E6F1C533D01523F1AD34 /* MeetingAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 955D6E84E98091E97B8345F9 /* MeetingAttributes.swift */; };
+		A3695A615ED65BFCEC81692F /* MiniHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = 091D62A0611D42FC7C5D2A0D /* MiniHost.swift */; };
 		B0477F05AD0E7E74F90AEF9B /* dashboard.html in Resources */ = {isa = PBXBuildFile; fileRef = 5195CEC33C9A45E6AE2E7294 /* dashboard.html */; };
 		C00C11FAE9A30C3BB35CBE14 /* marked.min.js in Resources */ = {isa = PBXBuildFile; fileRef = 14569565CEE8F7EE9AE1310B /* marked.min.js */; };
 		C7348FBCA000CEC5FEEB3E40 /* LiveStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1D011458B0A9230A89B25A2 /* LiveStatus.swift */; };
@@ -91,6 +92,7 @@
 
 /* Begin PBXFileReference section */
 		05F51F0C2F7B572FEEE50911 /* Desk.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Desk.swift; sourceTree = "<group>"; };
+		091D62A0611D42FC7C5D2A0D /* MiniHost.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MiniHost.swift; sourceTree = "<group>"; };
 		0AF1E3E14156F1F2670F1AC6 /* MeetingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeetingTests.swift; sourceTree = "<group>"; };
 		0FB6F623541E95FEEC4110CA /* Dashboard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Dashboard.swift; sourceTree = "<group>"; };
 		13C96871C7353C71B2CAD05F /* jetbrains-mono-v24-latin-600.woff2 */ = {isa = PBXFileReference; path = "jetbrains-mono-v24-latin-600.woff2"; sourceTree = "<group>"; };
@@ -282,6 +284,7 @@
 				ECA01B327DBCDF1A303613ED /* LiveView.swift */,
 				C5D4719116FE1BF83CB9BF81 /* Markdown.swift */,
 				53BFC008B2D079BF2D05D55E /* MeetingView.swift */,
+				091D62A0611D42FC7C5D2A0D /* MiniHost.swift */,
 				1A7FA79ED1BE25BA0E155850 /* PhoneCalendar.swift */,
 				4801A2F95FBF1F39690B08BD /* Review.swift */,
 				935F8396A35E954165933A03 /* SettingsView.swift */,
@@ -499,6 +502,7 @@
 				15373FA7E89D6CD396778522 /* Markdown.swift in Sources */,
 				9E56C9C923EEE2D57BFD36DB /* MeetingAttributes.swift in Sources */,
 				19D3BA9C5C87E16C12F1A46E /* MeetingView.swift in Sources */,
+				A3695A615ED65BFCEC81692F /* MiniHost.swift in Sources */,
 				5FF2DAC696988F257AC4CEDE /* PhoneCalendar.swift in Sources */,
 				7F17803EBDE7C9DF26DD97DB /* Review.swift in Sources */,
 				CBAEC918A0B746455C32844A /* SettingsView.swift in Sources */,
