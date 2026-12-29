@@ -2,6 +2,15 @@
 // session UI, including cards, approval, replay, chat and follow-up.
 (() => {
   const el = (id) => document.getElementById(id);
+  // The app shows this page inside its own navigation, sometimes for one pane.
+  // Kept for the page's own links, which drop the fragment.
+  const [, inApp, pane] = location.hash.match(/^#(app)(?:-(chat|settings))?$/) || [];
+  if (inApp) sessionStorage.setItem('cxApp', '1');
+  if (sessionStorage.getItem('cxApp')) document.documentElement.classList.add('in-app');
+  // Opened on one meeting, the app's own back button returns from it.
+  if (inApp && location.search.includes('session='))
+    document.documentElement.classList.add('one-meeting');
+  if (pane) document.documentElement.classList.add('only-' + pane);
   const native = (body) => window.webkit.messageHandlers.desktop.postMessage(body);
   const fetchHere = window.fetch.bind(window);
   window.fetch = (path, init = {}) => {
@@ -253,6 +262,16 @@
     });
     observer.observe(el('layout'), { attributes: true, attributeFilter: ['class'] });
     document.addEventListener('visibilitychange', refresh);
+    if (pane === 'chat') el('chatBtn').click();
+    if (pane === 'settings') {
+      window.openSettings();
+      // Saving or closing goes back to the native screen that opened it.
+      new MutationObserver((_, watch) => {
+        if (el('settingsModal')) return;
+        watch.disconnect();
+        native({ action: 'close' });
+      }).observe(document.body, { childList: true });
+    }
     refresh();
   });
 })();

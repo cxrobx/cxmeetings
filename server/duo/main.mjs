@@ -72,6 +72,7 @@ const { desktopForDuo } = await import('../dist/index.js');
 const { meeting } = await import('./meeting.mjs');
 const { dashboard } = await import('./dashboard.mjs');
 const { archiveSync } = await import('./archive.mjs');
+const { home } = await import('./home.mjs');
 const sync = archiveSync(base);
 await sync.pull();
 const desktop = desktopForDuo();
@@ -92,6 +93,7 @@ const web = api({
   library: archive,
   sessions: live,
   dashboard: workspace,
+  home: home({ library: archive, account, donePath: join(base, 'duo-done.json') }),
 });
 web.listen(port, '127.0.0.1', () => console.log('CXMeetings Duo listening'));
 async function stop() {

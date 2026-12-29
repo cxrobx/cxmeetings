@@ -110,60 +110,82 @@ final class MeetingTests: XCTestCase {
     take("Open setup")
   }
 
-  @MainActor func testDesktopWorkspace() throws {
+  /// The native screens against the real gateway: home in each pose, a prepped
+  /// start with consent, the live call, and the notes it leaves behind.
+  @MainActor func testCall() throws {
     let app = XCUIApplication()
     app.launchArguments = ["--desktop-test"]
     app.launch()
-    let past = visible(app, "View Past Sessions")
-    XCTAssertTrue(past.waitForExistence(timeout: 14))
-    XCTAssertTrue(app.buttons["Open Meet"].firstMatch.exists)
-    take("Desktop setup on outside display")
-    past.tap()
-    let row = visible(app, "Launch planning")
-    XCTAssertTrue(row.waitForExistence(timeout: 6))
-    row.tap()
-    let transcript = visible(app, "blue bicycle")
-    XCTAssertTrue(transcript.waitForExistence(timeout: 8))
+    let edit = app.buttons["Edit prep"].firstMatch
+    XCTAssertTrue(edit.waitForExistence(timeout: 14))
+    take("Home closed")
     try openDuo(.flat)
-    defer { try? closeDuo() }
-    XCTAssertTrue(visible(app, "Chat").waitForExistence(timeout: 6))
-    XCTAssertTrue(transcript.exists)
-    take("Desktop replay on inside display")
-    visible(app, "Chat").tap()
-    XCTAssertTrue(
-      visible(app, "About this past meeting").waitForExistence(timeout: 4)
-        || app.textViews.firstMatch.exists)
-  }
+    XCTAssertTrue(edit.waitForExistence(timeout: 6))
+    sleep(1)
+    take("Home wide")
+    try turnDuo(.landscapeLeft)
+    sleep(2)
+    take("Home tall")
 
-  @MainActor func testWorkspaceLive() throws {
-    try openDuo(.flat)
-    defer { try? closeDuo() }
-    let app = XCUIApplication()
-    app.launchArguments = ["--desktop-test"]
-    app.launch()
-    let link = visible(app, "Meet link or code")
-    XCTAssertTrue(link.waitForExistence(timeout: 12))
-    link.tap()
-    link.typeText("abc-defg-hij\n")
-    let consent = visible(app, "informed participants")
-    for _ in 0..<5 where !consent.isHittable { app.webViews.firstMatch.swipeUp() }
-    consent.tap()
-    let start = app.buttons["Start Session"].firstMatch
-    if !start.isHittable { app.webViews.firstMatch.swipeUp() }
+    // A finished promise leaves the list and can come back.
+    let promise = app.buttons["Mark done: Send Alex the test plan before Thursday"].firstMatch
+    promise.tap()
+    XCTAssertTrue(app.buttons["Undo"].waitForExistence(timeout: 4))
+    XCTAssertFalse(promise.exists)
+    app.buttons["Undo"].tap()
+    XCTAssertTrue(promise.waitForExistence(timeout: 5))
+
+    try turnDuo(.portrait)
+    sleep(2)
+    edit.tap()
+    let start = app.buttons["I’m on it"].firstMatch
+    XCTAssertTrue(start.waitForExistence(timeout: 5))
+    take("Setup")
     start.tap()
-    let approve = app.buttons["Participants informed — Start"].firstMatch
-    XCTAssertTrue(approve.waitForExistence(timeout: 5))
-    approve.tap()
-    XCTAssertTrue(app.buttons["Pause"].firstMatch.waitForExistence(timeout: 8))
-    XCTAssertTrue(app.buttons["Research"].firstMatch.exists)
-    XCTAssertTrue(visible(app, "Blue bicycle").waitForExistence(timeout: 4))
-    take("Desktop live on inside display")
-    app.buttons["Pause"].firstMatch.tap()
-    XCTAssertTrue(app.buttons["Resume"].firstMatch.waitForExistence(timeout: 5))
-    app.buttons["Resume"].firstMatch.tap()
-    app.buttons["Stop"].firstMatch.tap()
-    XCTAssertTrue(app.buttons["Stop and leave"].firstMatch.waitForExistence(timeout: 5))
+    // Cancelling the consent starts nothing.
+    XCTAssertTrue(app.buttons["Participants informed — Start"].waitForExistence(timeout: 5))
+    app.buttons["Cancel"].firstMatch.tap()
+    XCTAssertTrue(start.waitForExistence(timeout: 4))
+    start.tap()
+    app.buttons["Participants informed — Start"].firstMatch.tap()
+
+    XCTAssertTrue(app.buttons["Pause"].waitForExistence(timeout: 12))
+    XCTAssertTrue(app.staticTexts["Say next"].exists)
+    let run = app.buttons["Run"].firstMatch
+    XCTAssertTrue(run.waitForExistence(timeout: 12))
+    take("Live wide")
+    try turnDuo(.landscapeLeft)
+    sleep(2)
+    take("Live tall")
+    try turnDuo(.portrait)
+    try closeDuo()
+    sleep(2)
+    take("Live closed")
+    try openDuo(.flat)
+    sleep(1)
+    run.tap()
+    XCTAssertTrue(run.waitForNonExistence(timeout: 5))
+    app.buttons["Pause"].tap()
+    XCTAssertTrue(app.buttons["Resume"].waitForExistence(timeout: 5))
+    app.buttons["Resume"].tap()
+    XCTAssertTrue(app.buttons["Pause"].waitForExistence(timeout: 5))
+    app.buttons["Chat"].firstMatch.tap()
+    XCTAssertTrue(app.webViews.textViews.firstMatch.waitForExistence(timeout: 10))
+    take("Chat")
+    app.buttons["Close"].firstMatch.tap()
+
+    app.buttons["Stop"].tap()
     app.buttons["Stop and leave"].firstMatch.tap()
-    XCTAssertTrue(visible(app, "Session Replay").waitForExistence(timeout: 8))
+    XCTAssertTrue(app.buttons["Follow up and full workspace"].waitForExistence(timeout: 14))
+    take("Notes after the call")
+    app.buttons["BackButton"].firstMatch.tap()
+    let past = app.buttons.containing(NSPredicate(format: "label CONTAINS 'Launch planning'"))
+    XCTAssertTrue(past.firstMatch.waitForExistence(timeout: 6))
+    past.allElementsBoundByIndex.last?.tap()
+    XCTAssertTrue(app.staticTexts["Decisions"].waitForExistence(timeout: 6))
+    take("Notes wide")
+    app.buttons["Follow up and full workspace"].tap()
+    XCTAssertTrue(visible(app, "blue bicycle").waitForExistence(timeout: 12))
+    take("Workspace")
   }
 }

@@ -19,6 +19,13 @@ struct Spread: Equatable, Encodable {
   }
 }
 
+enum Screen: Hashable {
+  case library
+  case meeting(String)
+  /// A past meeting, or the live one, in the desktop dashboard.
+  case workspace(String?, String)
+}
+
 @main struct CXMeetingsApp: App {
   @State private var store: Store = {
     #if DEBUG && targetEnvironment(simulator)
@@ -28,8 +35,11 @@ struct Spread: Equatable, Encodable {
     #endif
     return Store(api: Mini())
   }()
-  @Environment(\.scenePhase) var scene
+  @State private var desk = Desk()
   @State private var simple = false
+  @Environment(\.scenePhase) private var scene
+  init() { Typeface.register() }
+
   private var fixture: Bool {
     #if DEBUG && targetEnvironment(simulator)
       return CommandLine.arguments.contains("--fixtures") || NSClassFromString("XCTestCase") != nil
@@ -37,40 +47,117 @@ struct Spread: Equatable, Encodable {
       return false
     #endif
   }
+
   var body: some Scene {
     WindowGroup {
       Group {
         if simple || fixture || store.active != nil {
           VStack(spacing: 0) {
             if !fixture && store.active == nil {
-              Button("Back to desktop workspace", systemImage: "chevron.left") { simple = false }
-                .font(.subheadline).padding(.vertical, 6)
+              Button("Back to CXMeetings", systemImage: "chevron.left") { simple = false }
+                .font(.small).frame(minHeight: 44)
             }
             Root(store: store)
           }
+          .preferredColorScheme(store.light ? .light : .dark)
+          .task(id: scene) { await followTranscript() }
         } else {
-          DesktopWorkspace(simple: $simple)
+          Main(desk: desk, simple: $simple)
+            .preferredColorScheme(desk.palette.light ? .light : .dark)
+            .task(id: scene) {
+              // A transcript-only call from an earlier launch may still run.
+              guard scene == .active else { return }
+              await store.refresh()
+            }
         }
       }
-      .preferredColorScheme(store.light ? .light : .dark)
-      .task(id: "\(scene)-\(simple)") {
-        guard scene == .active else { return }
-        #if DEBUG && targetEnvironment(simulator)
-          if CommandLine.arguments.contains("--desktop-test") { return }
-        #endif
-        if !simple && !fixture {
-          await store.refresh()
-          guard store.active != nil else { return }
-          simple = true
-          return
+      .environment(\.palette, desk.palette)
+      .tint(desk.palette.text)
+    }
+  }
+
+  private func followTranscript() async {
+    guard scene == .active else { return }
+    await store.refresh(library: true)
+    await store.loadAppearance()
+    while !Task.isCancelled {
+      try? await Task.sleep(for: .seconds(store.active == nil ? 8 : 1))
+      guard !Task.isCancelled else { return }
+      await store.refresh()
+    }
+  }
+}
+
+/// Home, then the call. A call replaces home, so there is no way back into a
+/// start screen while the mini is recording.
+private struct Main: View {
+  @Bindable var desk: Desk
+  @Binding var simple: Bool
+  @State private var path = [Screen]()
+  @Environment(\.scenePhase) private var scene
+  @Environment(\.accessibilityReduceMotion) private var still
+
+  var body: some View {
+    NavigationStack(path: $path) {
+      Group {
+        switch desk.capture.phase {
+        case "idle": HomeView(desk: desk, open: { path.append($0) }, simple: { simple = true })
+        case "live": LiveView(desk: desk) { path.append($0) }
+        default: JoiningView(desk: desk, title: desk.live.title)
         }
-        await store.refresh(library: true)
-        await store.loadAppearance()
-        while !Task.isCancelled {
-          try? await Task.sleep(for: .seconds(store.active == nil ? 8 : 1))
-          guard !Task.isCancelled else { return }
-          await store.refresh()
+      }
+      .transition(.opacity)
+      .animation(still ? nil : .easeOut(duration: 0.25), value: desk.capture.phase)
+      .navigationBarTitleDisplayMode(.inline)
+      .navigationDestination(for: Screen.self) { screen in
+        switch screen {
+        case .library: LibraryView(desk: desk) { path.append($0) }
+        case .meeting(let id): MeetingView(id: id, desk: desk) { path.append($0) }
+        case .workspace(let id, let pane):
+          DesktopWorkspace(session: id, pane: pane, simple: $simple)
         }
+      }
+    }
+    .overlay {
+      // Names and transcripts stay out of the app switcher.
+      if scene != .active {
+        desk.palette.background.ignoresSafeArea().overlay {
+          Image("MeetingsMark").resizable().scaledToFit().frame(width: 60)
+        }
+      }
+    }
+    .alert(
+      "CXMeetings",
+      isPresented: Binding(get: { desk.error != nil }, set: { if !$0 { desk.error = nil } })
+    ) {
+      Button("OK", role: .cancel) {}
+    } message: {
+      Text(desk.error ?? "")
+    }
+    .onChange(of: desk.capture.phase) { before, now in
+      if before == "idle" { path = [] }
+      // Land on the notes of the call that just ended.
+      if now == "idle", let id = desk.ended {
+        path = [.meeting(id)]
+        desk.ended = nil
+      }
+    }
+    .task(id: scene == .background) {
+      guard scene != .background else {
+        desk.live.sleep()
+        return
+      }
+      await desk.check()
+      if desk.capture.phase == "live" { desk.live.open() }
+      await desk.loadLook()
+      await desk.loadHome()
+      var turns = 0
+      while !Task.isCancelled {
+        try? await Task.sleep(for: .seconds(desk.capture.idle ? 6 : 1.5))
+        guard !Task.isCancelled else { return }
+        await desk.check()
+        turns += 1
+        if desk.capture.idle && turns % 10 == 0 { await desk.loadHome() }
       }
     }
   }

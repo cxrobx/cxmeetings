@@ -155,6 +155,22 @@ test('verified admission feeds the actual engine and archives the desktop sessio
   const page = await send('/present', { ...peer, 'x-cxmeetings': 'ios-desktop' });
   assert.match(page.data, /window.cxDuo =/);
   assert.match(page.data, /window.startSession =/);
+  // The native screens reach a few of the desktop's own routes, as the app only.
+  assert.equal((await send('/v1/desk/projects', native)).code, 200);
+  assert.equal((await send('/v1/desk/projects', same)).code, 403);
+  assert.equal((await send('/v1/desk/projects', { ...native, 'x-forwarded-for': 'another' })).code, 403);
+  for (const path of ['debug', 'transcribe', 'sessions', '../debug', 'present'])
+    assert.equal((await send('/v1/desk/' + path, native)).code, 404);
+  assert.equal((await send('/v1/desk/settings', native, { summaryAutoWrite: false })).code, 404);
+  assert.equal(JSON.parse((await send('/v1/desk/duo/status', native)).data).phase, 'idle');
+  for (const headers of [
+    peer,
+    { ...native, origin: 'https://example.com' },
+    { ...native, 'x-forwarded-for': 'another' },
+  ]) {
+    const refused = new WebSocket('ws://' + addr + '/v1/live', { headers });
+    assert.match(String((await once(refused, 'error'))[0]), /socket hang up/);
+  }
   const start = {
     code: 'abc-defg-hij',
     informed: true,
@@ -190,6 +206,12 @@ test('verified admission feeds the actual engine and archives the desktop sessio
   const events = [];
   ws.on('message', (data) => events.push(JSON.parse(data)));
   await once(ws, 'open');
+  const app = new WebSocket('ws://' + addr + '/v1/live', { headers: native });
+  const heard = [];
+  app.on('message', (data) => heard.push(JSON.parse(data)));
+  await once(app, 'open');
+  // The native socket is held to the same list: it cannot start or feed a call.
+  app.send(JSON.stringify({ type: 'session.start', title: 'Not allowed' }));
   await callbacks.onLive();
   state.phase = 'live';
   const id = desktop.id;
@@ -231,6 +253,12 @@ test('verified admission feeds the actual engine and archives the desktop sessio
     readdirSync(base).filter((d) => d === 'sessions'),
     [],
   );
+  assert.deepEqual(
+    heard.filter((m) => m.type === 'session.state').map((m) => m.state),
+    ['idle', 'live', 'ending', 'archived'],
+  );
+  assert.ok(heard.some((m) => m.type === 'transcript.update'));
+  app.close();
   const cards = JSON.parse((await send('/present/actions?session=' + id, same)).data);
   assert.equal(cards.actions.length, 2);
   const draft = await send('/present/follow-up/mail-accounts?session=' + id, same, {});

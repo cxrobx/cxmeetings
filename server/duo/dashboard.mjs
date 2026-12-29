@@ -14,12 +14,41 @@ const routes = {
   DELETE: /^\/(?:present\/action\/[a-zA-Z0-9_-]+\/publish|sessions\/[a-zA-Z0-9_-]+)$/,
 };
 
+const nativeRoutes = {
+  GET: /^\/(?:projects|settings|transcript|coach\/standing-goals|context-sources|present\/actions|duo\/status)$/,
+  POST: /^\/(?:agenda\/extract|meeting\/prep)$/,
+};
+
 export function dashboard({ desktop, meet, host, sync }) {
   const origin = 'https://' + host;
   const sockets = new WebSocketServer({ noServer: true, maxPayload: 1024 * 1024 });
   function upgrade(req, socket, head) {
-    if (req.url !== '/duo/live' || req.headers.origin !== origin) return socket.destroy();
+    // The page proves itself by Origin. The app has none and says so.
+    const page = req.url === '/duo/live' && req.headers.origin === origin;
+    const app =
+      req.url === '/v1/live' &&
+      req.headers['x-cxmeetings'] === 'ios-v1' &&
+      req.headers.origin === undefined &&
+      req.headers['sec-fetch-site'] === undefined;
+    if (!page && !app) return socket.destroy();
     sockets.handleUpgrade(req, socket, head, (ws) => desktop.connect(ws, meet.allow));
+  }
+
+  // Called by the gateway after it has checked the owner, device and app.
+  function native(req, res) {
+    const url = req.url.slice('/v1/desk'.length);
+    if (!nativeRoutes[req.method]?.test(url.split('?')[0])) return false;
+    if (req.method === 'POST' && req.headers['content-type'] !== 'application/json') return false;
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    if (url === '/duo/status') {
+      res.setHeader('Content-Type', 'application/json');
+      res.end(JSON.stringify({ ...meet.status(), sync: sync?.status() }));
+      return true;
+    }
+    req.url = url;
+    desktop.app(req, res);
+    return true;
   }
 
   async function request(req, res) {
@@ -75,6 +104,7 @@ export function dashboard({ desktop, meet, host, sync }) {
   return {
     upgrade,
     request,
+    native,
     meet,
     close() {
       for (const client of sockets.clients) client.terminate();

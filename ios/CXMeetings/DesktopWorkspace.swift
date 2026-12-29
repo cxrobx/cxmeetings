@@ -17,13 +17,17 @@ enum DashboardOrigin {
   }
 }
 
+/// The desktop dashboard itself, for everything the native screens leave out:
+/// follow-up, drafts, publishing, Stage, evidence and Settings.
 struct DesktopWorkspace: View {
+  var session: String?
+  var pane = ""
   @Binding var simple: Bool
   @State private var failed = false
   @State private var loading = true
   @State private var reload = UUID()
   @State private var reader: Reader?
-  @Environment(\.scenePhase) private var scene
+  @Environment(\.palette) private var palette
 
   struct Reader: Identifiable {
     let url: URL
@@ -35,43 +39,63 @@ struct DesktopWorkspace: View {
       ZStack {
         DesktopPage(
           spread: Spread.layout(geometry), simple: $simple,
-          failed: $failed, loading: $loading, reader: $reader
+          failed: $failed, loading: $loading, reader: $reader, session: session, pane: pane
         )
         .id(reload)
-        if loading { ProgressView("Connecting to the mini…") }
+        .opacity(loading ? 0 : 1)
+        if loading { ProgressView() }
         if failed {
           ContentUnavailableView {
-            Label("Can’t reach CXMeetings", systemImage: "macmini")
+            Label("Can’t reach the mini", systemImage: "macmini")
           } description: {
-            Text(
-              "Check Tailscale and the mini. If a call was live, the mini may still be recording.")
+            Text("Check Tailscale and the mini. If a call was live, it may still be recording.")
           } actions: {
-            Button("Reconnect") {
+            Button("Try again") {
               failed = false
               loading = true
               reload = UUID()
-            }
-            Button("Transcript only") { simple = true }
-          }.background(.background)
-        }
-        if scene != .active {
-          Color(uiColor: .systemBackground).ignoresSafeArea().overlay {
-            Image("MeetingsMark").resizable().scaledToFit().frame(width: 60)
-          }
+            }.buttonStyle(GlassButton(compact: true))
+          }.background(palette.background)
         }
       }
     }
+    .background(palette.background.ignoresSafeArea())
+    .navigationBarTitleDisplayMode(.inline)
     .sheet(item: $reader) { item in
       NavigationStack {
         DesktopPage(
           spread: nil, simple: .constant(false), failed: .constant(false),
           loading: .constant(false), reader: .constant(nil), document: item.url
         )
+        .background(palette.background)
         .navigationTitle("Meeting card").navigationBarTitleDisplayMode(.inline)
-        .toolbar { Button("Done") { reader = nil } }
+        .toolbar {
+          ToolbarItem(placement: .cancellationAction) {
+            Button("Close", systemImage: "xmark") { reader = nil }
+          }
+        }
       }
       .privacySensitive()
     }
+  }
+}
+
+/// The meeting's chat thread, with attachments, web answers and task drafts.
+struct ChatSheet: View {
+  let session: String?
+  @Environment(\.dismiss) private var dismiss
+  var body: some View {
+    NavigationStack {
+      DesktopWorkspace(session: session, pane: "chat", simple: .constant(false))
+        .navigationTitle("Chat")
+        .toolbar {
+          ToolbarItem(placement: .cancellationAction) {
+            Button("Close", systemImage: "xmark") { dismiss() }
+          }
+        }
+    }
+    .presentationDetents([.large])
+    .privacySensitive()
   }
 }
 
@@ -82,7 +106,10 @@ private struct DesktopPage: UIViewRepresentable {
   @Binding var loading: Bool
   @Binding var reader: DesktopWorkspace.Reader?
   var document: URL?
+  var session: String?
+  var pane = ""
   @Environment(\.openURL) var openURL
+  @Environment(\.dismiss) var dismiss
 
   func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -103,6 +130,7 @@ private struct DesktopPage: UIViewRepresentable {
     web.scrollView.contentInsetAdjustmentBehavior = .never
     web.allowsLinkPreview = false
     web.isOpaque = false
+    web.backgroundColor = .clear
     context.coordinator.load(web)
     return web
   }
@@ -129,9 +157,19 @@ private struct DesktopPage: UIViewRepresentable {
     let client = Mini()
     init(_ parent: DesktopPage) { self.parent = parent }
 
+    /// The fragment tells the page it sits inside native navigation.
+    private var page: URL {
+      var url = URLComponents(
+        url: DashboardOrigin.root.appending(path: "present"), resolvingAgainstBaseURL: false)!
+      if let session = parent.session, UUID(uuidString: session) != nil {
+        url.queryItems = [.init(name: "session", value: session)]
+      }
+      url.fragment = "app" + (parent.pane.isEmpty ? "" : "-" + parent.pane)
+      return url.url!
+    }
+
     func load(_ web: WKWebView) {
-      var request = URLRequest(
-        url: parent.document ?? DashboardOrigin.root.appending(path: "present"))
+      var request = URLRequest(url: parent.document ?? page)
       request.timeoutInterval = 20
       request.setValue("ios-desktop", forHTTPHeaderField: "X-CXMeetings")
       web.load(request)
@@ -259,6 +297,10 @@ private struct DesktopPage: UIViewRepresentable {
       case "simple":
         replyHandler(true, nil)
         parent.simple = true
+        return
+      case "close":
+        replyHandler(true, nil)
+        parent.dismiss()
         return
       case "draft":
         guard let id = body["id"] as? String, let uuid = UUID(uuidString: id),

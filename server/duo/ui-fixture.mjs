@@ -34,6 +34,9 @@ writeFileSync(
 const { SessionStore } = await import('../dist/session/store.js');
 const { desktopForDuo } = await import('../dist/index.js');
 const { dashboard } = await import('./dashboard.mjs');
+const { api } = await import('./service.mjs');
+const { library } = await import('./library.mjs');
+const { home: page } = await import('./home.mjs');
 const desktop = desktopForDuo();
 const record = new SessionStore();
 record.createSession('Launch planning', [], 'Review the prototype', 'Alex');
@@ -69,10 +72,42 @@ record.updateAction(cardID, {
         type: 'markdown',
         title: 'Launch planning',
         content:
-          '## Decisions\n\nTest the prototype on Friday.\n\n## Next steps\n\n- Alex will coordinate delivery.',
+          '# Launch planning\n\n## Decisions\n\nTest the prototype on **Friday**, with two people from the support team watching.\n\n## Action Items\n\n- [ ] **You:** Send Alex the test plan before Thursday\n- [ ] **Alex:** Coordinate delivery of the bicycle\n- [ ] **You:** Book the small room for the prototype test\n\n## Open questions\n\n1. Who signs off on the final color?\n2. Does the box fit the lift?\n\n| Step | Owner | Day |\n|---|---|---|\n| Delivery | Alex | Friday |\n| Test | You | Friday |',
       },
     ],
   },
+});
+for (const text of [
+  'Then we can test it the same afternoon.',
+  'I would rather have support in the room than read their notes later.',
+  'Fine. Two people, and we keep it under an hour.',
+])
+  record.addTranscript({
+    id: randomUUID(),
+    text,
+    source: 'meeting',
+    label: '[Mixed]',
+    timestamp: Date.now() + 1000,
+    duration: 4.2,
+    wordCount: 9,
+  });
+record.addTranscript({
+  id: randomUUID(),
+  text: 'Good. I will send the plan before Thursday.',
+  source: 'mic',
+  label: '[You]',
+  timestamp: Date.now() + 2000,
+  duration: 4.2,
+  wordCount: 8,
+});
+record.addTranscript({
+  id: randomUUID(),
+  text: 'Perfect, thank you.',
+  source: 'meeting',
+  label: '[Mixed]',
+  timestamp: Date.now() + 3000,
+  duration: 2,
+  wordCount: 3,
 });
 record.updateState('ended');
 record.close();
@@ -84,71 +119,204 @@ AgendaTracker.prototype.evaluateNow = async () => {};
 for (const worker of [ReviewWorker, SummaryWorker]) {
   worker.prototype.execute = async () => ({ success: true, data: {}, summary: 'Test complete' });
 }
-let deadline;
+// What the coach would say, without a model. The real engine still owns the
+// session, transcript, pause and archive.
+const say = (line, why) => ({
+  type: 'coach.suggestion',
+  suggestion: {
+    id: randomUUID(),
+    headline: 'Name an owner',
+    phrasing: line,
+    why,
+    createdAt: Date.now(),
+    expiresAt: Date.now() + 600000,
+    asked: true,
+  },
+});
+const agenda = (first) => ({
+  type: 'agenda.status',
+  status: {
+    items: [
+      { id: 'a1', text: 'Confirm the January scope', state: first },
+      { id: 'a2', text: 'Who signs off on creative', state: 'partial' },
+      { id: 'a3', text: 'Invoice timing', state: 'pending' },
+    ],
+    missing: [],
+  },
+});
+const clients = new Set();
+const tell = (message) => clients.forEach((ws) => ws.send(JSON.stringify(message)));
+const clause = randomUUID();
+function scene() {
+  // Fourteen minutes in, so the clocks read like a real call.
+  tell({
+    type: 'session.state',
+    state: 'live',
+    sessionId: desktop.id,
+    title: 'Launch check-in',
+    startedAt: Date.now() - 846000,
+  });
+  tell(agenda('covered'));
+  tell(
+    say(
+      'Can we name one person who approves creative, and give them 48 hours?',
+      'Approvals stalled for a week last time. Nobody owns it yet.',
+    ),
+  );
+  const window = randomUUID();
+  const card = (id, title, extra) => ({ type: 'action.suggested', action: { id, title, ...extra } });
+  tell(card(window, 'Typical creative approval windows', { type: 'research', state: 'running' }));
+  tell({
+    type: 'action.status',
+    actionId: window,
+    state: 'completed',
+    result: {
+      success: true,
+      summary: 'Agencies this size usually write in 2 business days, with silence counted as approval.',
+    },
+  });
+  tell(
+    card(clause, 'Draft the approval clause?', {
+      type: 'codegen',
+      state: 'suggested',
+      description: 'Suggested from what was just said',
+    }),
+  );
+}
+let deadline, ended;
 const meet = {
   status: () => ({
     phase: desktop.active ? 'live' : 'idle',
     id: desktop.id,
+    sessionId: desktop.active ? desktop.id : undefined,
+    message: desktop.active ? 'The mini is receiving speech.' : ended,
     ends: deadline,
     account: 'duo@example.invalid',
     tracks: 1,
     heard: true,
   }),
-  allow: (msg) => ['session.pause', 'session.resume'].includes(msg.type),
+  start(body) {
+    if (desktop.active || !body.informed || !body.desktop || body.code !== 'abc-defg-hij') return false;
+    deadline = Date.now() + body.minutes * 60000;
+    void (async () => {
+      await desktop.send({ type: 'session.start', title: body.title || 'Launch review', rehearsal: true });
+      const lines = [
+        [86, 'Okay, creative approvals next.'],
+        [71, 'Agreed. Let’s settle it on this call.'],
+        [54, 'So we lost the first flight, and that’s what I want to avoid.'],
+        [35, 'Last time it went to Dana and then sat for a week.'],
+        [18, 'The part I don’t have yet is who approves the creative on your side.'],
+        [5, 'We can hold the January number if the scope stays where it is.'],
+      ];
+      lines.forEach(([ago, text]) =>
+        desktop.segment({
+          id: randomUUID(),
+          text,
+          source: 'meeting',
+          label: '[Mixed]',
+          timestamp: Date.now() - ago * 1000,
+          duration: 4.2,
+          audioDurationSec: 4.2,
+          wordCount: 8,
+          transcriptionLatencyMs: 0,
+        }),
+      );
+      setTimeout(scene, 2500);
+    })();
+    return true;
+  },
+  stop(id) {
+    if (!desktop.active || id !== desktop.id) return false;
+    ended = 'Stopped.';
+    void desktop.send({ type: 'session.stop' });
+    return true;
+  },
+  allow(msg) {
+    if (msg.type === 'action.approve' && msg.actionId === clause)
+      tell({ type: 'action.status', actionId: clause, state: 'running' });
+    if (msg.type === 'coach.ask')
+      tell(say('What would have to be true for you to sign off today?', 'It asks for the condition.'));
+    return ['session.pause', 'session.resume'].includes(msg.type);
+  },
 };
-const workspace = dashboard({ desktop, meet, host });
-const web = createServer(async (req, res) => {
-  if (
-    req.headers.host === host &&
-    req.headers['x-cxmeetings'] === 'ios-v1' &&
-    req.method === 'POST' &&
-    !req.headers.origin &&
-    req.url.startsWith('/v1/desktop/')
-  ) {
-    let body = '';
-    for await (const chunk of req) body += chunk;
-    const data = JSON.parse(body);
-    if (
-      req.url === '/v1/desktop/start' &&
-      data.informed &&
-      data.desktop &&
-      data.code === 'abc-defg-hij'
-    ) {
-      deadline = Date.now() + 3600000;
-      await desktop.send({ type: 'session.start', title: 'Launch review', rehearsal: true });
-      desktop.segment({
-        id: randomUUID(),
-        text: 'Blue bicycle.',
-        source: 'meeting',
-        label: '[Mixed]',
-        timestamp: Date.now(),
-        duration: 4.2,
-        audioDurationSec: 4.2,
-        wordCount: 2,
-        transcriptionLatencyMs: 0,
-      });
-    } else if (req.url === '/v1/desktop/stop' && desktop.active && data.id === desktop.id) {
-      await desktop.send({ type: 'session.stop' });
-    } else {
-      res.writeHead(409);
-    }
-    res.end('{}');
-    return;
+const connect = {
+  app: desktop.app,
+  connect(ws, accept) {
+    clients.add(ws);
+    ws.on('close', () => clients.delete(ws));
+    desktop.connect(ws, accept);
+  },
+};
+const soon = (minutes) => new Date(Date.now() + minutes * 60000).toISOString();
+const agendaItems = ['Confirm the January scope', 'Who signs off on creative', 'Invoice timing'];
+const invite = {
+  eventUid: 'fixture',
+  title: 'Launch check-in',
+  description: '',
+  meetLink: 'https://meet.google.com/abc-defg-hij',
+  startsAt: soon(12),
+  endsAt: soon(57),
+  attendees: [
+    { name: 'Sam Rivera', email: 'sam@example.invalid' },
+    { name: 'Dana Cole', email: 'dana@example.invalid' },
+  ],
+};
+const past = library(join(base, 'sessions'), join(base, 'duo-sessions'));
+const quiet = process.env.CX_FIXTURE_EMPTY === '1';
+const workspace = dashboard({ desktop: connect, meet, host });
+// The real gateway, with the tailnet's proof of owner and device filled in.
+const web = api({
+  owner: 'owner',
+  devices: new Set(['duo']),
+  host,
+  account: 'duo@example.invalid',
+  library: past,
+  sessions: { snapshot: () => ({ phase: 'idle' }) },
+  dashboard: workspace,
+  home: page({
+    library: past,
+    account: 'duo@example.invalid',
+    donePath: join(base, 'duo-done.json'),
+    upcoming: () => (quiet ? [] : [invite]),
+    staged: () => ({
+      preps: quiet
+        ? []
+        : [
+            {
+              id: 'fixtureprep1',
+              createdAt: soon(-200),
+              title: invite.title,
+              eventUid: 'fixture',
+              startsAt: invite.startsAt,
+              endsAt: invite.endsAt,
+              attendees: invite.attendees,
+              agenda: agendaItems,
+              goals: 'Leave with one named approver.',
+              projects: [],
+              contextPaths: [],
+              brief: '## Last time\n\nCreative sat with **Dana** for a week.',
+              sources: [],
+              tabs: [],
+            },
+          ],
+    }),
+  }),
+});
+function admit(req) {
+  if (req.headers.host !== host) return false;
+  const proof = { 'tailscale-user-login': 'owner', 'x-forwarded-for': 'duo' };
+  const distinct = { ...req.headersDistinct };
+  for (const [key, value] of Object.entries(proof)) {
+    req.headers[key] = value;
+    distinct[key] = [value];
   }
-  if (
-    req.headers.host !== host ||
-    (req.method !== 'GET' && req.url.split('?')[0] !== '/present/follow-up/event')
-  ) {
-    res.writeHead(403);
-    res.end();
-    return;
-  }
+  Object.defineProperty(req, 'headersDistinct', { value: distinct });
   if (req.headers.origin === 'http://' + host) req.headers.origin = 'https://' + host;
-  workspace.request(req, res);
-});
-web.on('upgrade', (req, socket, head) => {
-  if (req.headers.origin !== 'http://' + host) return socket.destroy();
-  req.headers.origin = 'https://' + host;
-  workspace.upgrade(req, socket, head);
-});
-web.listen(17897, '127.0.0.1', () => console.log('Fixture ready'));
+  if (req.headers.referer) req.headers.referer = req.headers.referer.replace('http://', 'https://');
+  return true;
+}
+const front = createServer((req, res) => (admit(req) ? web.emit('request', req, res) : res.destroy()));
+front.on('upgrade', (req, socket, head) =>
+  admit(req) ? web.emit('upgrade', req, socket, head) : socket.destroy(),
+);
+front.listen(17897, '127.0.0.1', () => console.log('Fixture ready'));

@@ -1,18 +1,26 @@
 # CXMeetings for iPhone Duo
 
-The app opens the same WebKit dashboard as the Mac. The mini runs the desktop meeting engine, captures incoming Google Meet audio in Zen and transcribes locally with Parakeet. The phone takes the call in Google Meet. CXMeetings requests no microphone, camera or screen recording access on the phone.
+A native SwiftUI app in the Mac app's font and vault colors. The mini runs the desktop meeting engine, captures incoming Google Meet audio in Zen and transcribes locally with Parakeet. The phone takes the call in Google Meet. CXMeetings requests no microphone, camera or screen recording access on the phone.
+
+## The screens
+
+- **Home** opens on the next call with its agenda, then promises still open from past calls, then recent meetings. The bar at the bottom takes a pasted Meet link or code. The next call comes from the mini's staged preps and invites, and from the phone's calendar once you allow it.
+- **Promises** are the action items your past summaries assign to you. Marking one done is kept on the mini in `~/.meeting-copilot/duo-done.json`. It changes no meeting or CXTasks task.
+- **In a call** the line to say comes first, then approvals and finished cards, with the agenda and transcript beside them on the inside display. iOS puts the controls in the Duo's side strip.
+- **After a call** the meeting opens with its summary, review and transcript.
+- **Full workspace** in the menus opens the full Mac dashboard, for Follow-up, Mockup, Code, Stage, publishing and Settings.
 
 ## Join a call
 
-1. Connect Tailscale. Choose an invite or paste a Meet link or code. Tap **Open Meet** and join on the Duo with the Google account shown. Keep the call open when you return to CXMeetings.
-2. Set the time limit. You can load a staged brief, prep the meeting, edit the agenda, set private goals and select projects or context. **Choose files on Duo** accepts up to ten text, Markdown, JSON or YAML files of up to 1 MB each. The engine uses up to 8,000 characters from each. Live text sharing with companion apps on the mini is optional and resets for each call.
-3. Inform participants, tap **Start Session** and confirm in the native alert. The mini looks for **Join here too**. It checks the account before joining and verifies microphone and camera state before and after admission. If Zen stalls at “Getting ready,” unlock the mini and bring Zen forward. **Cancel join** closes its tab.
+1. Connect Tailscale. Tap the next call, or paste a link. **Prep** (or **Edit prep**) holds the goals, agenda, prep, projects, files and time limit. **Choose files on Duo** accepts up to ten text, Markdown, JSON or YAML files of up to 1 MB each. The engine uses up to 8,000 characters from each. Live text sharing with companion apps on the mini is optional and resets for each call.
+2. **Join and start** opens Google Meet. Join there with the Google account shown and keep the call open. When you return to CXMeetings it asks you to confirm that participants are informed. If you are already in the call, **I'm on it** asks straight away. Nothing starts before that confirmation.
+3. The mini looks for **Join here too**. It checks the account before joining and verifies microphone and camera state before and after admission. If Zen stalls at “Getting ready,” unlock the mini and bring Zen forward. **Cancel join** closes its tab.
 4. Wait for **REC** and actual words. **Pause** drops speech until Resume. **Stop** ends the mini’s recording and leaves its tab. Leave the call on the phone separately. Closing either phone app does not reliably remove the mini. The time limit runs during pause. If disconnected, check Meet’s participant list.
-5. The desktop dashboard saves the transcript, coach history, pulse, actions and chat. At stop the engine queues the summary and review. Mixed voices appear under **Meeting**. The review covers outcomes and open questions. Personal scores and talk share require known speakers. The phone never infers who spoke from a mixed track.
+5. The mini saves the transcript, coach history, pulse, actions and chat. At stop the engine queues the summary and review. Mixed voices appear under **Meeting**. The review covers outcomes and open questions. Personal scores and talk share require known speakers. The phone never infers who spoke from a mixed track.
 
 For a call without automatic AI or desktop sync, select **Transcript only** before starting. The separate lightweight client has saving off by default. A manually saved transcript stays on the mini. Unsaved results expire five minutes after stop. Only a confirmed coach request uses AI in this mode.
 
-## In the workspace
+## In the full workspace
 
 The inside display keeps the transcript beside the meeting. On the outside display use **Transcript**, **Coach & cards** and **Outline**. **Stage** shows the desktop prompter. **Chat** keeps a thread with the meeting. The coach offers Quiet, Glance and Full, plus on-demand checks, automatic suggestions and a five-minute pulse. Fact-checking is optional in Settings. Suggestions require approval. **Research** starts a quick answer and deeper research. **More** contains Summary, Analysis, Mockup and Code. Generated code is available on the card.
 
@@ -27,7 +35,7 @@ The lock screen shows a local Live Activity without meeting names or text. Its s
 - **Settings → Summaries** controls automatic filing in that Meetings folder. Only the final summary of an informed desktop-mode call qualifies. Rehearsals, calls under 100 words, redacted sessions and calls at least half covered by CXNotes are skipped. Existing unrelated notes are preserved. The mini uses its local copy of the desktop naming preferences.
 - Syncthing continues to deliver laptop sessions to the mini’s receive-only `~/.meeting-copilot/sessions`. Completed, unredacted sessions are read as immutable snapshots into `~/.meeting-copilot/duo-sessions`. The mini never writes into the mirror or touches the Mac app’s listening ports.
 - New desktop-mode calls are queued for the laptop after archiving. The mini uses the existing private `laptop` SSH alias and the laptop’s system Python. The first copy includes available prep, manifest and published link metadata. Subsequent sync covers action results, chat, task drafts and follow-up edits. It checks the last common revision inside a write transaction and leaves conflicting versions alone. The mini retries offline transfers every minute. A deletion stays local. Sync state lives in `~/.meeting-copilot/duo-archive.json`. Referenced evidence files must exist on the mini.
-- The launch agent binds only to loopback port 17895. Tailscale Serve terminates HTTPS. The gateway checks the owner, exact host and peer for both requests and WebSockets. The native app starts and stops capture through a separate channel. Dashboard WebSockets cannot start or stop calls or inject speech. The dashboard only exposes its own routes and approved controls.
+- The launch agent binds only to loopback port 17895. Tailscale Serve terminates HTTPS. The gateway checks the owner, exact host and peer for both requests and WebSockets. The native app starts and stops capture through a separate channel. Its live feed (`/v1/live`) and the dashboard WebSocket cannot start or stop calls or inject speech. `/v1/desk/` passes a short list of the dashboard's own routes to the native screens (`nativeRoutes` in `server/duo/dashboard.mjs`) and refuses the rest. The dashboard only exposes its own routes and approved controls.
 
 ## Operating the service
 

@@ -151,6 +151,7 @@ export function api({
   sessions,
   appearance = getVaultLook,
   dashboard,
+  home,
 }) {
   function trusted(req) {
     const one = (key) => (req.headersDistinct[key]?.length === 1 ? req.headers[key] : undefined);
@@ -186,6 +187,15 @@ export function api({
       req.headers['sec-fetch-site'] !== undefined
     )
       return end(403);
+    // The desktop's own form routes, for the native screens. Same allowlist
+    // idea as the dashboard's, and never a way to start or feed a call.
+    if (dashboard && req.url.startsWith('/v1/desk/')) {
+      try {
+        return dashboard.native(req, res) || end(404);
+      } catch {
+        return res.headersSent ? res.destroy() : end(503);
+      }
+    }
     const state = () => {
       const current = sessions.snapshot();
       return { account, phase: current.phase, active: current.id ? current : null };
@@ -203,6 +213,7 @@ export function api({
             full && full.phase !== 'idle' ? { account, phase: full.phase, desktop: true } : state(),
           );
         }
+        if (req.url === '/v1/home' && home) return end(200, home.read());
         if (req.url === '/v1/library') return end(200, library.list());
         const id = req.url.slice('/v1/library/'.length);
         if (req.url.startsWith('/v1/library/') && isSessionId(id)) {
@@ -214,7 +225,7 @@ export function api({
       if (
         req.method !== 'POST' ||
         one('content-type') !== 'application/json' ||
-        !/^\/v1\/(start|pause|resume|clear|stop|ask|desktop\/start|desktop\/stop)$/.test(req.url)
+        !/^\/v1\/(start|pause|resume|clear|stop|ask|promise|desktop\/start|desktop\/stop)$/.test(req.url)
       )
         return end(404);
       const parts = [];
@@ -231,6 +242,7 @@ export function api({
         return end(400);
       }
       if (!params || typeof params !== 'object' || Array.isArray(params)) return end(400);
+      if (req.url === '/v1/promise') return end(home?.mark(params.id, params.done) ? 200 : 400);
       if (req.url === '/v1/desktop/start') {
         return end(sessions.snapshot().phase === 'idle' && dashboard?.meet.start(params) ? 200 : 409);
       }

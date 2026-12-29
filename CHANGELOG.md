@@ -12,6 +12,7 @@ All notable changes to Meeting Copilot will be documented in this file.
 
 ### Added
 
+- CXMeetings on the iPhone Duo is a native app, in the Mac app's font and vault colors. Home opens on the next call with its agenda, then open promises from past calls, then recent meetings. In a call the line to say comes first, with the controls in the Duo's side strip. The full Mac dashboard stays one tap away under **Workspace** (`ios/README.md`).
 - `npm run eval:agenda` scores what the dashboard would show, not just the raw answers, and `--candidate-from` re-scores a saved run for free.
 - Create, update and reopen an unsent CXMail draft directly from the meeting. Choose an account, review the recipients and subject, or keep edits local. Updating checks the saved revision to protect changes in CXMail.
 - Follow-up groups commitments, decisions and questions, with a filter for missing owners and dates. History has a source timeline and filters. Live suggestions reserve the strongest emphasis for urgent requests, and the Later shelf shows when it expires.

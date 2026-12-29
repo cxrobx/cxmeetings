@@ -8,8 +8,11 @@
 
 /* Begin PBXBuildFile section */
 		0295CEA5826BD980B110699A /* fonts.css in Resources */ = {isa = PBXBuildFile; fileRef = E9CB48E054366CDD7E2F7FB1 /* fonts.css */; };
+		0491F535371E924E0DC16078 /* LiveFeed.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9BBB370FCC545C18B553C4F /* LiveFeed.swift */; };
 		06280BC4BE9BF8680EF9C69C /* purify.min.js in Resources */ = {isa = PBXBuildFile; fileRef = BE15B39DEE8FA1DE6FA14801 /* purify.min.js */; };
+		15373FA7E89D6CD396778522 /* Markdown.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5D4719116FE1BF83CB9BF81 /* Markdown.swift */; };
 		18DB20B7DDF95F3C3888E1A0 /* duo.html in Resources */ = {isa = PBXBuildFile; fileRef = EE815E659F727B4190D3C7DF /* duo.html */; };
+		19D3BA9C5C87E16C12F1A46E /* MeetingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 53BFC008B2D079BF2D05D55E /* MeetingView.swift */; };
 		24CF1C6642CD8466BB22CD0E /* jetbrains-mono-v24-latin-regular.woff2 in Resources */ = {isa = PBXBuildFile; fileRef = 3191CD5B68FB65799B11D5BD /* jetbrains-mono-v24-latin-regular.woff2 */; };
 		2A9BECC2A8E1926351026B5A /* Dashboard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0FB6F623541E95FEEC4110CA /* Dashboard.swift */; };
 		31B0DCD1C8BA31EB6F66D927 /* duo.js in Resources */ = {isa = PBXBuildFile; fileRef = D42A1626B696360B058BC214 /* duo.js */; };
@@ -18,8 +21,13 @@
 		4EF86616D0D234E62135F9B5 /* MeetingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0AF1E3E14156F1F2670F1AC6 /* MeetingTests.swift */; };
 		513F038ABB83B4AC376E566D /* Client.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5BDEADFED6418BC5D43DDAA4 /* Client.swift */; };
 		5667690944F7232D68C18315 /* MeetingActivity.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 982C034F601F88DB087F85D1 /* MeetingActivity.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		5FF2DAC696988F257AC4CEDE /* PhoneCalendar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A7FA79ED1BE25BA0E155850 /* PhoneCalendar.swift */; };
+		62560D8807F4182A033AA040 /* SetupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19BCEFEBE1B1C6D32D8E8A44 /* SetupView.swift */; };
 		634B05B5A1F27748469A0A0F /* jetbrains-mono-v24-latin-700.woff2 in Resources */ = {isa = PBXBuildFile; fileRef = 44153B87D87A901C78ACD706 /* jetbrains-mono-v24-latin-700.woff2 */; };
+		68D376A02570E6F6F0AB57F5 /* LiveView.swift in Sources */ = {isa = PBXBuildFile; fileRef = ECA01B327DBCDF1A303613ED /* LiveView.swift */; };
 		6B9213948E56B6C4CABE5714 /* dashboard.css in Resources */ = {isa = PBXBuildFile; fileRef = EF3C3F170CF661B5A93F63C9 /* dashboard.css */; };
+		7C70B3D4ED6774A47F1DCA4F /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5626BBCE0DF584D4D9EB9C23 /* HomeView.swift */; };
+		8261DCC111FD61E175A09DB9 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A2FF1B464AD6AA16688A2D6 /* Theme.swift */; };
 		8B5721F3E6FEAD97BB1375D0 /* DesktopWorkspace.swift in Sources */ = {isa = PBXBuildFile; fileRef = C09D4ACE0CBD5ACB1FDD8DFC /* DesktopWorkspace.swift */; };
 		8C8E0A22613A3A9917C39B92 /* ClientTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7CA7A1CD4684BA5E1BDEFBA /* ClientTests.swift */; };
 		9440203F1AB7BCD9D3E9501E /* MeetingActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E042807F79920232F0CC183 /* MeetingActivity.swift */; };
@@ -34,6 +42,7 @@
 		D5C6AEFBB76DC3335298E43E /* duo.css in Resources */ = {isa = PBXBuildFile; fileRef = 61C2D1920195B3946643FD0B /* duo.css */; };
 		D7DD40850B4F3A2977D2251E /* jetbrains-mono-v24-latin-italic.woff2 in Resources */ = {isa = PBXBuildFile; fileRef = 78EA4FA7500664525B4CE2FB /* jetbrains-mono-v24-latin-italic.woff2 */; };
 		E32C2BB39E0B963AFCC66825 /* jetbrains-mono-v24-latin-600.woff2 in Resources */ = {isa = PBXBuildFile; fileRef = 13C96871C7353C71B2CAD05F /* jetbrains-mono-v24-latin-600.woff2 */; };
+		E69DCB94008C8035383D57B5 /* Desk.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05F51F0C2F7B572FEEE50911 /* Desk.swift */; };
 		E9FB5026EB3FD88603514BB8 /* Fixtures.swift in Sources */ = {isa = PBXBuildFile; fileRef = D482005AF647D8553C38C935 /* Fixtures.swift */; };
 /* End PBXBuildFile section */
 
@@ -76,16 +85,22 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		05F51F0C2F7B572FEEE50911 /* Desk.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Desk.swift; sourceTree = "<group>"; };
 		0AF1E3E14156F1F2670F1AC6 /* MeetingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeetingTests.swift; sourceTree = "<group>"; };
 		0FB6F623541E95FEEC4110CA /* Dashboard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Dashboard.swift; sourceTree = "<group>"; };
 		13C96871C7353C71B2CAD05F /* jetbrains-mono-v24-latin-600.woff2 */ = {isa = PBXFileReference; path = "jetbrains-mono-v24-latin-600.woff2"; sourceTree = "<group>"; };
 		14569565CEE8F7EE9AE1310B /* marked.min.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = marked.min.js; sourceTree = "<group>"; };
+		19BCEFEBE1B1C6D32D8E8A44 /* SetupView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetupView.swift; sourceTree = "<group>"; };
+		1A2FF1B464AD6AA16688A2D6 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
+		1A7FA79ED1BE25BA0E155850 /* PhoneCalendar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneCalendar.swift; sourceTree = "<group>"; };
 		2D6BB3EE4431AF8219F043EF /* CXMeetingsTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = CXMeetingsTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		3191CD5B68FB65799B11D5BD /* jetbrains-mono-v24-latin-regular.woff2 */ = {isa = PBXFileReference; path = "jetbrains-mono-v24-latin-regular.woff2"; sourceTree = "<group>"; };
 		3C4FB382396BB7AFAA8184FD /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		44153B87D87A901C78ACD706 /* jetbrains-mono-v24-latin-700.woff2 */ = {isa = PBXFileReference; path = "jetbrains-mono-v24-latin-700.woff2"; sourceTree = "<group>"; };
 		4C5314D75EE7A126FEF65BCB /* jetbrains-mono-v24-latin-500.woff2 */ = {isa = PBXFileReference; path = "jetbrains-mono-v24-latin-500.woff2"; sourceTree = "<group>"; };
 		5195CEC33C9A45E6AE2E7294 /* dashboard.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; path = dashboard.html; sourceTree = "<group>"; };
+		53BFC008B2D079BF2D05D55E /* MeetingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeetingView.swift; sourceTree = "<group>"; };
+		5626BBCE0DF584D4D9EB9C23 /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
 		5BDEADFED6418BC5D43DDAA4 /* Client.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Client.swift; sourceTree = "<group>"; };
 		5E042807F79920232F0CC183 /* MeetingActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeetingActivity.swift; sourceTree = "<group>"; };
 		61C2D1920195B3946643FD0B /* duo.css */ = {isa = PBXFileReference; lastKnownFileType = text.css; path = duo.css; sourceTree = "<group>"; };
@@ -97,13 +112,16 @@
 		A97028245F497B595B9B4FE0 /* CXMeetings.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = CXMeetings.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		BE15B39DEE8FA1DE6FA14801 /* purify.min.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = purify.min.js; sourceTree = "<group>"; };
 		C09D4ACE0CBD5ACB1FDD8DFC /* DesktopWorkspace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesktopWorkspace.swift; sourceTree = "<group>"; };
+		C5D4719116FE1BF83CB9BF81 /* Markdown.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Markdown.swift; sourceTree = "<group>"; };
 		C9F45C878F5DF4756C65E8D6 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		D42A1626B696360B058BC214 /* duo.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = duo.js; sourceTree = "<group>"; };
 		D482005AF647D8553C38C935 /* Fixtures.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Fixtures.swift; sourceTree = "<group>"; };
 		E3012690065CE63C59FD6EDC /* CXMeetingsUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = CXMeetingsUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		E5D6743A1BB04C722EFF04EA /* jetbrains-mono-v24-latin-300.woff2 */ = {isa = PBXFileReference; path = "jetbrains-mono-v24-latin-300.woff2"; sourceTree = "<group>"; };
 		E7CA7A1CD4684BA5E1BDEFBA /* ClientTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClientTests.swift; sourceTree = "<group>"; };
+		E9BBB370FCC545C18B553C4F /* LiveFeed.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveFeed.swift; sourceTree = "<group>"; };
 		E9CB48E054366CDD7E2F7FB1 /* fonts.css */ = {isa = PBXFileReference; lastKnownFileType = text.css; path = fonts.css; sourceTree = "<group>"; };
+		ECA01B327DBCDF1A303613ED /* LiveView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveView.swift; sourceTree = "<group>"; };
 		EE815E659F727B4190D3C7DF /* duo.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; path = duo.html; sourceTree = "<group>"; };
 		EF3C3F170CF661B5A93F63C9 /* dashboard.css */ = {isa = PBXFileReference; lastKnownFileType = text.css; path = dashboard.css; sourceTree = "<group>"; };
 		F1D011458B0A9230A89B25A2 /* LiveStatus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveStatus.swift; sourceTree = "<group>"; };
@@ -243,9 +261,18 @@
 				5BDEADFED6418BC5D43DDAA4 /* Client.swift */,
 				93AD45EEC4A7BC29F1C34F57 /* CXMeetingsApp.swift */,
 				0FB6F623541E95FEEC4110CA /* Dashboard.swift */,
+				05F51F0C2F7B572FEEE50911 /* Desk.swift */,
 				C09D4ACE0CBD5ACB1FDD8DFC /* DesktopWorkspace.swift */,
 				D482005AF647D8553C38C935 /* Fixtures.swift */,
+				5626BBCE0DF584D4D9EB9C23 /* HomeView.swift */,
+				E9BBB370FCC545C18B553C4F /* LiveFeed.swift */,
 				F1D011458B0A9230A89B25A2 /* LiveStatus.swift */,
+				ECA01B327DBCDF1A303613ED /* LiveView.swift */,
+				C5D4719116FE1BF83CB9BF81 /* Markdown.swift */,
+				53BFC008B2D079BF2D05D55E /* MeetingView.swift */,
+				1A7FA79ED1BE25BA0E155850 /* PhoneCalendar.swift */,
+				19BCEFEBE1B1C6D32D8E8A44 /* SetupView.swift */,
+				1A2FF1B464AD6AA16688A2D6 /* Theme.swift */,
 				D30153B4C29C69357CF8FE77 /* Web */,
 			);
 			path = CXMeetings;
@@ -445,10 +472,19 @@
 				D1B0F94DD63DE042D64930EB /* CXMeetingsApp.swift in Sources */,
 				513F038ABB83B4AC376E566D /* Client.swift in Sources */,
 				2A9BECC2A8E1926351026B5A /* Dashboard.swift in Sources */,
+				E69DCB94008C8035383D57B5 /* Desk.swift in Sources */,
 				8B5721F3E6FEAD97BB1375D0 /* DesktopWorkspace.swift in Sources */,
 				E9FB5026EB3FD88603514BB8 /* Fixtures.swift in Sources */,
+				7C70B3D4ED6774A47F1DCA4F /* HomeView.swift in Sources */,
+				0491F535371E924E0DC16078 /* LiveFeed.swift in Sources */,
 				C7348FBCA000CEC5FEEB3E40 /* LiveStatus.swift in Sources */,
+				68D376A02570E6F6F0AB57F5 /* LiveView.swift in Sources */,
+				15373FA7E89D6CD396778522 /* Markdown.swift in Sources */,
 				9E56C9C923EEE2D57BFD36DB /* MeetingAttributes.swift in Sources */,
+				19D3BA9C5C87E16C12F1A46E /* MeetingView.swift in Sources */,
+				5FF2DAC696988F257AC4CEDE /* PhoneCalendar.swift in Sources */,
+				62560D8807F4182A033AA040 /* SetupView.swift in Sources */,
+				8261DCC111FD61E175A09DB9 /* Theme.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -479,6 +515,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				INFOPLIST_KEY_CFBundleDisplayName = CXMeetings;
+				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "Shows your next Google Meet calls on the home screen. Read on this iPhone, and only sent to your mini when you prep or start one.";
 				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -562,7 +599,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 3;
+				CURRENT_PROJECT_VERSION = 4;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				DEVELOPMENT_TEAM = CCYV5HQZCM;
 				ENABLE_NS_ASSERTIONS = NO;
@@ -641,7 +678,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 3;
+				CURRENT_PROJECT_VERSION = 4;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				DEVELOPMENT_TEAM = CCYV5HQZCM;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -714,6 +751,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				INFOPLIST_KEY_CFBundleDisplayName = CXMeetings;
+				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "Shows your next Google Meet calls on the home screen. Read on this iPhone, and only sent to your mini when you prep or start one.";
 				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;

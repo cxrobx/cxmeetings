@@ -168,6 +168,34 @@ struct Mini: Transport {
     default: throw ConnectionError.unavailable
     }
   }
+
+  /// A long answer that arrives as one JSON object per line.
+  func lines(_ path: String, body: [String: Any]) -> AsyncThrowingStream<[String: Any], Error> {
+    AsyncThrowingStream { continuation in
+      let task = Task {
+        do {
+          var req = URLRequest(url: Self.base.appending(path: path))
+          req.httpMethod = "POST"
+          req.timeoutInterval = 300
+          req.setValue("ios-v1", forHTTPHeaderField: "X-CXMeetings")
+          req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+          req.httpBody = try JSONSerialization.data(withJSONObject: body)
+          let (bytes, response) = try await session.bytes(for: req)
+          guard (response as? HTTPURLResponse)?.statusCode == 200 else {
+            throw ConnectionError.unavailable
+          }
+          for try await line in bytes.lines {
+            if let event = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any]
+            {
+              continuation.yield(event)
+            }
+          }
+          continuation.finish()
+        } catch { continuation.finish(throwing: error) }
+      }
+      continuation.onTermination = { _ in task.cancel() }
+    }
+  }
 }
 
 @Observable @MainActor

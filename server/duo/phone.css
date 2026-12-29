@@ -286,3 +286,124 @@ button,
 #duoNames {
   overflow-wrap: anywhere;
 }
+
+/* Inside the app's own navigation: its font and background, and no second
+   title, clock or theme switch. */
+.in-app {
+  --font-sans: 'JetBrains Mono', ui-monospace, monospace;
+}
+.in-app body {
+  background: transparent;
+}
+.in-app :is(.header-left, #themeBtn, #audioIndicator, .stats-bar),
+.one-meeting :is(#headerTitle, #statePill, #sessionTimer) {
+  display: none !important;
+}
+.in-app .header {
+  background: transparent;
+  border-bottom: 0;
+}
+.in-app .header-center {
+  text-align: left;
+}
+.one-meeting .header-right {
+  flex: 1;
+  justify-content: flex-end;
+}
+.in-app .header .btn {
+  min-height: 40px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 20px;
+  background: color-mix(in srgb, currentColor 9%, transparent);
+}
+.only-settings body > :not(#settingsModal, .toast-stack, #srAnnouncer),
+.only-chat body > :not(#chatDrawer, .toast-stack, #srAnnouncer) {
+  display: none !important;
+}
+.only-settings #settingsModal {
+  padding: 0 !important;
+  background: transparent !important;
+}
+.only-settings #settingsModal > div {
+  max-width: 640px !important;
+  max-height: 100% !important;
+  height: 100%;
+  border: 0 !important;
+  box-shadow: none !important;
+  background: transparent !important;
+}
+.only-chat .chat-drawer {
+  position: static;
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+}
+.only-chat :is(.chat-head, .chat-hint, .chat-empty p + p) {
+  display: none;
+}
+.only-chat .chat-thread {
+  padding: 14px 20px;
+}
+.only-chat :is(.chat-empty, .chat-msg, .chat-msg.assistant .card-body) {
+  font-size: 15px;
+}
+.only-chat .chat-examples {
+  gap: 10px;
+  margin-top: 18px;
+}
+.only-chat .chat-example {
+  min-height: 44px;
+  padding: 10px 18px;
+  border-color: transparent;
+  border-radius: 22px;
+  background: color-mix(in srgb, currentColor 9%, transparent);
+  font-size: 13px;
+}
+.only-chat .chat-compose {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 10px;
+  padding: 10px 20px 14px;
+  border: 0;
+  background: transparent;
+}
+.only-chat .chat-chips {
+  grid-column: 1 / -1;
+}
+.only-chat .chat-chips:empty {
+  display: none;
+}
+.only-chat .chat-compose textarea {
+  padding: 12px 18px;
+  border-color: transparent;
+  border-radius: 24px;
+  background: color-mix(in srgb, currentColor 9%, transparent);
+}
+.only-chat .chat-compose-row {
+  margin: 0;
+}
+.only-chat #chatSend {
+  min-height: 48px;
+  padding: 0 22px;
+  border-radius: 24px;
+  font-size: 13px;
+}
+/* One row: the panes on the left, the page's buttons on the right. A capture
+   banner needs the space above, so the rows stay apart while it shows. */
+@media (min-width: 650px) {
+  .one-meeting body:not(:has(#duoCapture:not([hidden]))) .header {
+    position: absolute;
+    right: 0;
+  }
+  .one-meeting body:has(.layout.three-col) #duoTabs {
+    justify-content: flex-start;
+    align-items: center;
+    min-height: 56px;
+    padding: 0 12px;
+  }
+}
