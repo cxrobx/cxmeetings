@@ -49,12 +49,6 @@ function wordOverlap(a: Set<string>, b: Set<string>): number {
   return union > 0 ? intersection / union : 0;
 }
 
-function isSimilar(a: Suggestion, b: Suggestion): boolean {
-  if (a.type !== b.type) return false;
-  const overlap = wordOverlap(titleWords(a.title), titleWords(b.title));
-  return overlap > 0.5;
-}
-
 function main(): void {
   const outputArg = process.argv[2];
   const expectedArg = process.argv[3];

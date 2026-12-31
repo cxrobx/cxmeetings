@@ -708,15 +708,6 @@ final class SessionManager {
     /// WebDashboardView). Nil until the web panel has been created.
     var runDashboardJS: ((String) -> Void)?
 
-    /// Menubar / hotkey "Start Session": the web start form owns title, agenda,
-    /// projects, and context — there is no native start form — so front-of-app
-    /// callers focus it instead of starting with an empty payload. Safe no-op
-    /// while a session is live (the idle overlay, and #startTitle with it, is
-    /// not in the DOM) or before the page loads.
-    func focusWebStartForm() {
-        runDashboardCommand("start")
-    }
-
     /// Menu bar → dashboard: `start`, `invite <uid>`, `session <id>`,
     /// `history`, `settings`. The page's `window.__copilotMenubar` owns the
     /// details — it waits for the start form, and leaves a past-session view
@@ -779,10 +770,6 @@ final class SessionManager {
                 errorMessage = nil
             }
         }
-    }
-
-    func dismissError() {
-        errorMessage = nil
     }
 
     // MARK: - State Transitions

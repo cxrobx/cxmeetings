@@ -35,32 +35,6 @@ export function buildFactcheckExtractPrompt(
   return `Latest transcript window ("You" = the user's mic, "Meeting" = other participants):\n\n${transcriptWindow}${seen}`;
 }
 
-export const FACTCHECK_EXTRACT_SCHEMA = {
-  name: 'claim_extraction',
-  schema: {
-    type: 'object',
-    additionalProperties: false,
-    required: ['claims'],
-    properties: {
-      claims: {
-        type: 'array',
-        maxItems: 3,
-        items: {
-          type: 'object',
-          additionalProperties: false,
-          required: ['claim', 'speaker', 'quote', 'checkWorthiness'],
-          properties: {
-            claim: { type: 'string', description: 'The factual claim, restated as a standalone verifiable statement' },
-            speaker: { type: 'string', enum: ['you', 'meeting'] },
-            quote: { type: 'string', description: 'Short verbatim quote from the transcript containing the claim' },
-            checkWorthiness: { type: 'number', description: '0-1: how specific, consequential and checkable this is' },
-          },
-        },
-      },
-    },
-  },
-} as const;
-
 // Tier 1: model-knowledge assessment (cheap, fast — no tools)
 // Routes the claim: confident-correct stops here; suspect / uncertain /
 // time-sensitive claims escalate to web verification.
@@ -88,22 +62,6 @@ Respond with JSON only.`;
 export function buildFactcheckKnowledgePrompt(claim: string, quote: string): string {
   return `Claim: ${claim}\nAs said in the meeting: "${quote}"`;
 }
-
-export const FACTCHECK_KNOWLEDGE_SCHEMA = {
-  name: 'knowledge_assessment',
-  schema: {
-    type: 'object',
-    additionalProperties: false,
-    required: ['assessment', 'timeSensitive', 'confidence', 'correction', 'explanation'],
-    properties: {
-      assessment: { type: 'string', enum: ['correct', 'suspect_incorrect', 'uncertain'] },
-      timeSensitive: { type: 'boolean' },
-      confidence: { type: 'number', description: '0-1 confidence in the assessment' },
-      correction: { type: 'string', description: 'Corrected fact when suspect_incorrect, else empty' },
-      explanation: { type: 'string', description: 'One sentence, empty when assessment is correct' },
-    },
-  },
-} as const;
 
 export type FactVerdict = 'correct' | 'likely_incorrect' | 'disputed' | 'unverifiable';
 

@@ -417,12 +417,6 @@ function note(source: string): void {
   console.log(`[VaultLook] ${detail}`);
 }
 
-/** Test seam: forget the in-memory palette so the next call re-fetches. */
-export function resetVaultLookCache(): void {
-  memory = null;
-  loggedSource = null;
-}
-
 // First paint
 
 const HTML_TAG = '<html lang="en" data-theme="dark">';

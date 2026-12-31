@@ -17,12 +17,6 @@ export interface ContextItemConfig {
   type: 'file' | 'folder';
 }
 
-/** @deprecated Use ContextItemConfig instead */
-export interface ContextDirConfig {
-  path: string;
-  label?: string;
-}
-
 export interface ContextDoc {
   name: string;
   relativePath: string;
@@ -84,24 +78,9 @@ export function loadContextConfig(): ContextItemConfig[] {
   return [];
 }
 
-/** @deprecated Use loadContextConfig instead */
-export function loadContextDirConfig(): ContextDirConfig[] {
-  return loadContextConfig();
-}
-
 export function saveContextConfig(items: ContextItemConfig[]): void {
   ensureCopilotDir();
   writeFileSync(CONFIG_PATH, JSON.stringify(items, null, 2), 'utf-8');
-}
-
-/** @deprecated Use saveContextConfig instead */
-export function saveContextDirConfig(dirs: ContextDirConfig[]): void {
-  const items: ContextItemConfig[] = dirs.map((d) => ({
-    path: d.path,
-    label: d.label,
-    type: 'folder' as const,
-  }));
-  saveContextConfig(items);
 }
 
 export function addContextItem(item: ContextItemConfig): ContextItemConfig[] {
