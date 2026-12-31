@@ -309,8 +309,6 @@ class WarmSession {
   }
 }
 
-// ─── Pool ────────────────────────────────────────────────────────────────────
-
 const pool = new Map<string, WarmSession>();
 
 function keyOf(model: string, system: string, effort?: CliEffort): string {

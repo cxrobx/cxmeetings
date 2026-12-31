@@ -135,7 +135,7 @@ export function buildKitPage(opts: KitPageOptions): string {
     .replace(/{{DATE}}/g, () => escapeHtml(opts.date));
 }
 
-// ─── Markdown → HTML, on the server ────────────────────────────────────────
+// Markdown → HTML, on the server
 // The vendored browser build of marked, evaluated once in its own context
 // (the package is ESM, so `require` can't load its UMD). Raw HTML in the
 // markdown is shown as text and only web/mail links survive, so the page is

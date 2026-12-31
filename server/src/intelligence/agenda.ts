@@ -1129,7 +1129,7 @@ function normalizeState(s: string): AgendaItemState {
   return 'pending';
 }
 
-// ─── Agenda extraction from freeform notes ──────────────────────────────────
+// Agenda extraction from freeform notes
 
 type ChatFn = (
   prompt: string,

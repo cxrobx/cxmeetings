@@ -2,8 +2,6 @@ import { existsSync, readFileSync, writeFileSync, mkdirSync, readdirSync, statSy
 import { join, extname, dirname, basename } from 'node:path';
 import { homedir } from 'node:os';
 
-// ─── Constants ─────────────────────────────────────────────────────────────
-
 const COPILOT_DIR = join(homedir(), '.meeting-copilot');
 const CONFIG_PATH = join(COPILOT_DIR, 'context-sources.json');
 const LEGACY_CONFIG_PATH = join(COPILOT_DIR, 'context-dirs.json');
@@ -12,8 +10,6 @@ const DOC_MAX_CHARS = 8000;
 const MAX_DOCS_PER_DIR = 20;
 const MANIFEST_MAX_CHARS = 2000;
 const CONTEXT_BLOCK_MAX_CHARS = 8000;
-
-// ─── Types ─────────────────────────────────────────────────────────────────
 
 export interface ContextItemConfig {
   path: string;
@@ -45,7 +41,7 @@ export interface ContextItemInfo {
   fileCount: number;
 }
 
-// ─── Config Persistence ────────────────────────────────────────────────────
+// Config Persistence
 
 function ensureCopilotDir(): void {
   if (!existsSync(COPILOT_DIR)) {
@@ -125,8 +121,6 @@ export function removeContextItem(path: string): ContextItemConfig[] {
   return items;
 }
 
-// ─── Item Info ─────────────────────────────────────────────────────────────
-
 export function getContextItemInfo(item: ContextItemConfig): ContextItemInfo {
   const label = item.label ?? basename(item.path);
 
@@ -150,8 +144,6 @@ export function getContextItemInfo(item: ContextItemConfig): ContextItemInfo {
     fileCount: docs.length,
   };
 }
-
-// ─── File Reading ──────────────────────────────────────────────────────────
 
 function readDocFile(filePath: string, dirPath: string, name: string): ContextDoc | null {
   try {
@@ -187,7 +179,7 @@ export function loadContextFile(filePath: string): ContextDoc | null {
   return readDocFile(filePath, dir, name);
 }
 
-// ─── Directory Scanning ────────────────────────────────────────────────────
+// Directory Scanning
 
 export function scanContextDir(dirPath: string): ContextDoc[] {
   if (!existsSync(dirPath)) return [];
@@ -233,8 +225,6 @@ export function scanContextDir(dirPath: string): ContextDoc[] {
   return docs.slice(0, MAX_DOCS_PER_DIR).map((d) => d.doc);
 }
 
-// ─── Loading ───────────────────────────────────────────────────────────────
-
 export function loadContextDocs(items: ContextItemConfig[]): ContextDoc[] {
   const allDocs: ContextDoc[] = [];
   const seen = new Set<string>();
@@ -261,7 +251,7 @@ export function loadContextDocs(items: ContextItemConfig[]): ContextDoc[] {
   return allDocs;
 }
 
-// ─── Formatting ────────────────────────────────────────────────────────────
+// Formatting
 
 /**
  * Compact manifest for Haiku triage — file names + first-line summaries.

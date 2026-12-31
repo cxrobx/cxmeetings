@@ -167,7 +167,6 @@
     max-width: 100vw;
   }
 
-  /* ─── Header ───────────────────────────────────────────────── */
   .header {
     padding: 10px 20px;
     border-bottom: 1px solid var(--gb-surface2);
@@ -339,7 +338,6 @@
     text-align: right;
   }
 
-  /* ─── Buttons ──────────────────────────────────────────────── */
   .btn {
     font-family: var(--font-sans);
     font-size: 11px;
@@ -363,7 +361,6 @@
   .btn-ghost:hover { background: var(--gb-surface1); }
   .btn-ghost-red { background: transparent; border: 1px solid var(--gb-surface2); color: var(--gb-red); }
 
-  /* ─── Stats Bar ────────────────────────────────────────────── */
   .stats-bar {
     display: none;
     padding: 8px 24px;
@@ -409,7 +406,6 @@
     letter-spacing: 0;
   }
 
-  /* ─── Layout ───────────────────────────────────────────────── */
   .layout {
     display: grid;
     grid-template-columns: 1fr;
@@ -446,7 +442,7 @@
     }
   }
 
-  /* ─── Transcript Column ────────────────────────────────────── */
+  /* Transcript Column */
   .transcript-col {
     background: var(--gb-mantle);
     border-right: 1px solid var(--gb-surface2);
@@ -636,7 +632,7 @@
   .signal-tag.question { background: rgb(var(--ai-accent) / 0.12); color: var(--gb-lavender); }
   .signal-tag.risk { background: rgb(var(--error) / 0.12); color: var(--gb-red); }
 
-  /* ─── Main Column ──────────────────────────────────────────── */
+  /* Main Column */
   .main {
     padding: 24px 32px;
     min-width: 0;
@@ -651,7 +647,7 @@
     font-size: 14px;
   }
 
-  /* ─── Idle State ───────────────────────────────────────────── */
+  /* Idle State */
   .idle-overlay {
     display: flex;
     align-items: center;
@@ -710,7 +706,7 @@
     box-shadow: 0 0 0 3px var(--focus-ring);
   }
 
-  /* ─── Agenda extraction editor ─────────────────────────────── */
+  /* Agenda extraction editor */
   .agenda-helper {
     font-size: 10px;
     color: var(--gb-subtext0);
@@ -1232,7 +1228,7 @@
     margin-top: 16px;
   }
 
-  /* ─── Settings modal ───────────────────────────────────────── */
+  /* Settings modal */
   .settings-field { margin-bottom: 14px; }
   .settings-field label {
     display: block;
@@ -1268,7 +1264,7 @@
   }
   .sessions-link:hover { text-decoration: underline; }
 
-  /* ─── Session History ──────────────────────────────────────── */
+  /* Session History */
   .session-list {
     max-width: 560px;
     margin: 0 auto;
@@ -1442,7 +1438,6 @@
   .quick-actions-input::placeholder { color: var(--gb-overlay1); }
   .quick-actions-row { display: flex; gap: 6px; }
 
-  /* ─── Cards ────────────────────────────────────────────────── */
   .card {
     background: var(--gb-base);
     border: 1px solid var(--gb-surface2);
@@ -1644,7 +1639,7 @@
   .artifact-divider { border-top: 1px solid var(--gb-surface2); margin: 14px 0; padding-top: 10px; }
   .artifact-label { font-size: 9px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--gb-overlay2); margin-bottom: 6px; }
 
-  /* ─── Mockup ASCII/HTML toggle ─────────────────────────────── */
+  /* Mockup ASCII/HTML toggle */
   .mockup-toggle { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
   .mockup-toggle .btn { font-size: 11px; padding: 3px 10px; }
   .mockup-toggle .btn.active { background: var(--gb-blue); color: rgb(var(--accent-ink)); }
@@ -1668,7 +1663,7 @@
   }
   @keyframes spin { to{transform:rotate(360deg)} }
 
-  /* ─── Intelligence status row ──────────────────────────────── */
+  /* Intelligence status row */
   .intel-status {
     display: flex;
     align-items: center;
@@ -1727,7 +1722,6 @@
     color: var(--gb-subtext0, #777);
   }
 
-  /* ─── Toasts ───────────────────────────────────────────────── */
   .toast-stack {
     position: fixed;
     right: 20px;
@@ -1784,7 +1778,7 @@
   .toast-error .toast-bar { background: rgba(255,255,255,0.5); }
   @keyframes drain { from { width: 100%; } to { width: 0%; } }
 
-  /* ─── Coach strip ("say next") ─────────────────────────────── */
+  /* Coach strip ("say next") */
   .coach-strip {
     display: flex;
     align-items: flex-start;
@@ -2023,7 +2017,7 @@
     margin-top: 3px;
   }
 
-  /* ─── Fact-check flag cards ────────────────────────────────── */
+  /* Fact-check flag cards */
   .card.factflag { border-color: var(--gb-red); background: rgb(var(--error) / 0.04); }
   .card-type.factcheck { background: rgb(var(--error) / 0.12); color: var(--gb-red); }
   .toc-badge.factcheck { background: rgb(var(--error) / 0.15); color: var(--gb-red); }
@@ -2041,7 +2035,7 @@
   .fact-sources { font-size: 10px; margin-top: 6px; }
   .fact-sources a { color: var(--gb-blue); }
 
-  /* ─── Highlight-to-ask (selection menu + floating panel) ───── */
+  /* Highlight-to-ask (selection menu + floating panel) */
   .askmenu {
     position: fixed;
     z-index: 1200;
@@ -2370,7 +2364,7 @@
   .chat-task.done a { font-size: 10.5px; font-weight: 600; color: rgb(var(--accent)); text-decoration: none; }
   .chat-task.dismissed { color: var(--gb-overlay2); text-decoration: line-through; }
 
-  /* ─── Newest-first transcript ──────────────────────────────── */
+  /* Newest-first transcript */
   .seg.newest { background: rgb(var(--warning) / 0.09); }
   .transcript-order {
     font-size: 9px;
@@ -2384,7 +2378,7 @@
     color: var(--gb-green);
   }
 
-  /* ─── TOC Sidebar ──────────────────────────────────────────── */
+  /* TOC Sidebar */
   .toc {
     min-width: 0;
     border-left: 1px solid var(--gb-surface2);
@@ -2593,7 +2587,7 @@
   }
   .ev-live-card .ev-live-url { font-family: var(--font-mono); font-size: 11px; color: var(--gb-overlay2); word-break: break-all; margin: 8px 0 14px; }
 
-  /* ─── Agenda Tracker Panel ─────────────────────────────────── */
+  /* Agenda Tracker Panel */
   .agenda-panel {
     padding: 8px 4px 12px;
     border-bottom: 1px solid var(--gb-surface2);

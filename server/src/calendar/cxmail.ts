@@ -196,7 +196,7 @@ export function getUpcomingMeetings(opts: UpcomingOptions = {}): UpcomingMeeting
   return out.slice(0, limit);
 }
 
-// ─── Time resolution ────────────────────────────────────────────────────────
+// Time resolution
 
 /**
  * cxmail stores dtstart/dtend as either UTC ("2026-07-17T14:30:00Z") or the
@@ -266,7 +266,7 @@ function zonedWallTimeToUtc(
   }
 }
 
-// ─── ICS parsing ────────────────────────────────────────────────────────────
+// ICS parsing
 
 /** RFC 5545 line unfolding: a CRLF followed by whitespace continues the line. */
 export function unfoldIcs(ics: string): string {

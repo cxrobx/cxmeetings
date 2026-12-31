@@ -232,7 +232,7 @@ export class FactCheckMonitor extends EventEmitter {
       this.checkedClaimTexts.push(candidate.claim);
       if (this.checkedClaimTexts.length > MAX_TRACKED_CLAIMS) this.checkedClaimTexts.shift();
 
-      // ── Tier 1: model-knowledge assessment (cheap, ~sub-second) ──
+      // Tier 1: model-knowledge assessment (cheap, ~sub-second)
       this.knowledgeChecksRun++;
       const knowledgePrompt = buildFactcheckKnowledgePrompt(candidate.claim, candidate.quote);
       let assessment: KnowledgeAssessment;
@@ -257,7 +257,7 @@ export class FactCheckMonitor extends EventEmitter {
         continue;
       }
 
-      // ── Tier 2: web verification for suspect / uncertain / time-sensitive ──
+      // Tier 2: web verification for suspect / uncertain / time-sensitive
       // CLI-only (subscription, no paid API): Sonnet with WebSearch/WebFetch.
       if (!this.takeVerificationSlot()) {
         this.emit('eval', { skipped: 'verification-budget', trigger });

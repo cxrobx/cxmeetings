@@ -167,7 +167,6 @@ export function createRoutes(ctx: RouteContext): Router {
     }
   });
 
-  // GET /debug
   router.get('/debug', ctx.debug.handler());
 
   // Health check — re-probes the selected ASR provider so the response reflects the current
@@ -270,7 +269,6 @@ export function createRoutes(ctx: RouteContext): Router {
     res.json({ success: true, applied, ...(ignored.length ? { ignored } : {}) });
   });
 
-  // Projects
   router.get('/projects', (_req, res) => {
     const projects = scanProjects();
     res.json({ projects });

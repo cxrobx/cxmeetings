@@ -46,7 +46,7 @@ if [ -e "$SOCKET_PATH" ]; then
     rm -f "$SOCKET_PATH"
 fi
 
-# ── Transcription backend selection ──────────────────────────────────────────
+# Transcription backend selection
 # DEFAULT is Parakeet (NVIDIA Parakeet-TDT via parakeet-mlx; Apple Silicon,
 # fully local, free, best meeting accuracy). It runs as a sidecar that speaks
 # the same /inference contract as whisper-server, and the Node server points

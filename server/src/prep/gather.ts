@@ -117,8 +117,6 @@ export function gatherPrepContext(request: PrepRequest, opts: GatherOptions = {}
   };
 }
 
-// ─── People ─────────────────────────────────────────────────────────────────
-
 function identifyPeople(request: PrepRequest, selfEmails: Set<string>, selfNames: Set<string>): PrepPerson[] {
   const all = [...request.attendees];
   if (request.organizer) all.push(request.organizer);
@@ -146,7 +144,7 @@ export function companyDomain(email: string | null): string | null {
   return domain;
 }
 
-// ─── Email (cxmail) ─────────────────────────────────────────────────────────
+// Email (cxmail)
 
 interface MessageRow {
   id: number;
@@ -372,7 +370,7 @@ function summaryText(result: string | null): string {
   }
 }
 
-// ─── Vault meeting notes ────────────────────────────────────────────────────
+// Vault meeting notes
 
 export function readVaultNotes(meetingsDir: string, people: PrepPerson[], selfNames: Set<string>): PrepVaultNote[] {
   if (people.length === 0 || !existsSync(meetingsDir)) return [];
@@ -420,8 +418,6 @@ function listMarkdown(dir: string, depth: number): string[] {
   return out;
 }
 
-// ─── Helpers ────────────────────────────────────────────────────────────────
-
 /** Lowercase strings that identify a person in a title, attendee list or file name. */
 function personNeedles(people: PrepPerson[], selfNames: Set<string>, opts: { firstNames?: boolean } = {}): string[] {
   const out = new Set<string>();
@@ -466,7 +462,7 @@ function oneLine(text: string): string {
   return text.replace(/\s+/g, ' ').trim();
 }
 
-// ─── Prompt rendering ───────────────────────────────────────────────────────
+// Prompt rendering
 
 /** Render the gathered context as the prep agent's input. */
 export function formatPrepContext(ctx: PrepContext): string {
@@ -514,7 +510,7 @@ export function formatPrepContext(ctx: PrepContext): string {
   return sections.join('\n\n');
 }
 
-// ─── Request parsing ────────────────────────────────────────────────────────
+// Request parsing
 
 const MAX_FIELD_CHARS = 20_000;
 

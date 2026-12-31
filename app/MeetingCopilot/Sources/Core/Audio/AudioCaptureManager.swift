@@ -368,7 +368,6 @@ final class AudioCaptureManager: NSObject {
                 appLog("[AudioCapture] Skipping fixed-timer emitter — VAD path active")
             }
 
-            // Update device names
             updateDeviceNames()
 
             isCapturing = true
@@ -464,7 +463,6 @@ final class AudioCaptureManager: NSObject {
         // Clean up observer
         routeObserver = nil
 
-        // Clear buffers
         clearBuffers()
 
         onAudioChunk = nil
@@ -1173,7 +1171,7 @@ final class AudioCaptureManager: NSObject {
         let stats = captureHealth.snapshot()
         let now = Date()
 
-        // --- Mic: no buffers at all, or buffers that stopped coming. ---
+        // Mic: no buffers at all, or buffers that stopped coming.
         if stats.micBuffers != micLastSeenBuffers {
             micLastSeenBuffers = stats.micBuffers
             micLastProgressAt = now
@@ -1254,7 +1252,7 @@ final class AudioCaptureManager: NSObject {
             }
         }
 
-        // --- Meeting: buffers arriving, but every sample is zero. ---
+        // Meeting: buffers arriving, but every sample is zero.
         if let action = silenceWatch?.tick(
             now: now,
             buffers: stats.meetingBuffers,

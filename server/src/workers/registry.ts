@@ -307,7 +307,7 @@ export class WorkerRegistry extends EventEmitter {
     this.suggestionTimers.set(actionId, timer);
   }
 
-  // ─── Streaming suggestion lifecycle ────────────────────────────────────────
+  // Streaming suggestion lifecycle
   // A suggestion is created EARLY (while its JSON is still generating) so the
   // user can watch the card form and pre-approve it before it's fully written.
 

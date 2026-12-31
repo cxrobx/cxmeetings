@@ -119,7 +119,7 @@ export class ReviewWorker implements Worker {
           '> Mixed audio. Personal scores and talk share are unavailable.\n\n' + review }] };
     }
 
-    // ── Derived stats fed to the model alongside the transcript ──
+    // Derived stats fed to the model alongside the transcript
     const totalWords = micWords + meetingWords;
     const talkRatio = totalWords > 0 ? micWords / totalWords : 0;
     const talkPct = Math.round(talkRatio * 100);
@@ -157,7 +157,7 @@ export class ReviewWorker implements Worker {
       const { markdown, scores, parsedGoals } = parseReview(raw);
       if (!markdown) throw new Error('Claude returned no review.');
 
-      // ── Cross-meeting trend: compare against the review before this one. ──
+      // Cross-meeting trend: compare against the review before this one.
       const before = priorReviews(sessionId, startedAt);
       const prior = before.at(-1) ?? null;
       const trendLine = scores ? summarizeTrend(prior, scores, before.length) : '';

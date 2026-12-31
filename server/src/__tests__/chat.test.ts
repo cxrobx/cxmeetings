@@ -157,7 +157,7 @@ describe('historyFor', () => {
   });
 });
 
-// ─── The service, against a real session DB ─────────────────────────────────
+// The service, against a real session DB
 
 const SESSION = '5f0c2f6e-0d7a-4c1e-9d1b-1e3f5a7c9b2d';
 
@@ -332,8 +332,6 @@ describe('ChatService', () => {
     expect(service.thread(SESSION)[0]).toMatchObject({ state: 'error', origin: 'menubar', content: 'Half' });
   });
 });
-
-// ─── Routes ─────────────────────────────────────────────────────────────────
 
 describe('chat routes', () => {
   let server: Server;

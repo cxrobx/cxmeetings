@@ -23,8 +23,6 @@ import type { ActionSuggestion } from './workers/types.js';
 // Load environment (for ANTHROPIC_API_KEY etc.)
 dotenv.config({ path: resolve(import.meta.dirname ?? '.', '../.env') });
 
-// ─── Types ──────────────────────────────────────────────────────────────────
-
 interface FixtureSegment {
   text: string;
   source: 'mic' | 'meeting';
@@ -54,15 +52,11 @@ interface ReplayOutput {
   }>;
 }
 
-// ─── Helpers ────────────────────────────────────────────────────────────────
-
 const MAX_DELAY_MS = 2000;
 
 function sleep(ms: number): Promise<void> {
   return new Promise((r) => setTimeout(r, ms));
 }
-
-// ─── Main ───────────────────────────────────────────────────────────────────
 
 async function main(): Promise<void> {
   const fixtureArg = process.argv[2];
@@ -143,7 +137,6 @@ async function main(): Promise<void> {
   console.error('[Replay] All segments fed. Waiting for final evaluations...');
   await sleep(20_000);
 
-  // Stop the engine
   engine.stop();
 
   // Build output

@@ -13,8 +13,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-// ─── Types ──────────────────────────────────────────────────────────────────
-
 interface Suggestion {
   type: string;
   title: string;
@@ -30,8 +28,6 @@ interface ReplayOutput {
   segmentsReplayed: number;
   suggestions: Suggestion[];
 }
-
-// ─── Helpers ────────────────────────────────────────────────────────────────
 
 function titleWords(title: string): Set<string> {
   return new Set(
@@ -58,8 +54,6 @@ function isSimilar(a: Suggestion, b: Suggestion): boolean {
   const overlap = wordOverlap(titleWords(a.title), titleWords(b.title));
   return overlap > 0.5;
 }
-
-// ─── Main ───────────────────────────────────────────────────────────────────
 
 function main(): void {
   const outputArg = process.argv[2];
@@ -129,7 +123,7 @@ function main(): void {
     (_, i) => !matchedOutputIndices.has(i),
   );
 
-  // ─── Print Report ───────────────────────────────────────────────────────
+  // Print Report
 
   console.log('');
   console.log('═══ Replay Diff Report ═══');

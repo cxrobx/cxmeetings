@@ -82,7 +82,7 @@ if (!duoHost && existsSync(USER_ENV_PATH)) {
   dotenv.config();
 }
 
-// ─── Background-CLI marker ────────────────────────────────────────────────
+// Background-CLI marker
 // Every realtime AI call (triage/suggest/agenda/coach/factcheck) and every
 // worker spawns the `claude` CLI in headless --print mode.
 // Each spawn inherits this env var, which propagates to any hooks those CLIs
@@ -90,13 +90,13 @@ if (!duoHost && existsSync(USER_ENV_PATH)) {
 // no-op when MEETING_COPILOT is set so a live meeting isn't a wall of dings.
 process.env.MEETING_COPILOT = '1';
 
-// ─── Shared Transcript Config ─────────────────────────────────────────────
+// Shared Transcript Config
 if (process.env.SHARE_TRANSCRIPT === 'false') {
   setSharingEnabled(false);
   console.log('[Config] Transcript sharing disabled');
 }
 
-// ─── Socket Path ───────────────────────────────────────────────────────────
+// Socket Path
 const COPILOT_DIR = join(homedir(), '.meeting-copilot');
 const SOCKET_PATH = join(COPILOT_DIR, 'copilot.sock');
 
@@ -104,7 +104,7 @@ const SOCKET_PATH = join(COPILOT_DIR, 'copilot.sock');
 const AUDIO_FRAME_MIC = 0x01;
 const AUDIO_FRAME_MEETING = 0x02;
 
-// ─── WebSocket Message Types ───────────────────────────────────────────────
+// WebSocket Message Types
 
 // Messages FROM Swift app
 type InboundMessage =
@@ -314,7 +314,7 @@ type OutboundMessage =
       degraded?: boolean;
     };
 
-// ─── App State ─────────────────────────────────────────────────────────────
+// App State
 
 let sessionStore: SessionStore | null = null;
 let eventLogger: EventLogger | null = null;
@@ -351,7 +351,7 @@ const ROLLING_SUMMARY_INTERVAL_MS = 120_000; // 2 minutes
 let configuredRetentionDays = getSettings().retentionDays;
 let whisperAvailable: boolean | null = null;
 
-// ─── Initialize Core Services ──────────────────────────────────────────────
+// Initialize Core Services
 
 const transcriptionPlan = resolveTranscription();
 const transcription = new TranscriptionService(transcriptionPlan.provider);
@@ -430,7 +430,7 @@ agendaTracker.on('eval', (info: Record<string, unknown>) => {
   eventLogger?.log('agenda.eval', info);
 });
 
-// ─── Live Monitors: Fact-check + Recovery Coach ────────────────────────────
+// Live Monitors: Fact-check + Recovery Coach
 // Fact-check remains opt-in. Coach is the primary live product loop and starts
 // on by default for new installs, while still respecting the persisted toggle.
 
@@ -692,7 +692,6 @@ function applyFeatureFlags(): void {
   }
 }
 
-// Register workers
 registry.register(new ResearchWorker());
 registry.register(new FastResearchWorker());
 registry.register(new SummaryWorker());
@@ -718,8 +717,6 @@ new DeepFollowUp(registry, {
   ),
   log: (message) => log('deep-follow-up', message),
 });
-
-// ─── Express App ───────────────────────────────────────────────────────────
 
 const app = express();
 app.use(express.json({ limit: '10mb' }));
@@ -810,11 +807,9 @@ app.use(createRoutes({
   fakeChat,
 }));
 
-// ─── HTTP Server ───────────────────────────────────────────────────────────
+// HTTP Server
 
 const server = createServer(app);
-
-// ─── WebSocket Server ──────────────────────────────────────────────────────
 
 const wss = new WebSocketServer({ server });
 const clients = new Set<WebSocket>();
@@ -929,7 +924,7 @@ function handleWsConnection(ws: WebSocket, label: string, accept?: DashboardFilt
 
 wss.on('connection', (ws) => handleWsConnection(ws, 'WS'));
 
-// ─── Chunk transcription (local path, or everything when not streaming) ──────
+// Chunk transcription (local path, or everything when not streaming)
 
 async function transcribeChunk(
   wavBuffer: Buffer,
@@ -993,7 +988,7 @@ async function transcribeChunk(
   }
 }
 
-// ─── Inbound Message Handler ───────────────────────────────────────────────
+// Inbound Message Handler
 
 async function handleInboundMessage(message: InboundMessage, reply?: ReplyFn): Promise<void> {
   if (message.type !== 'audio_chunk') {
@@ -1389,7 +1384,6 @@ async function handleInboundMessage(message: InboundMessage, reply?: ReplyFn): P
         applyFeatureFlags();
         broadcast({ type: 'feature.state', features: { ...featureFlags } });
 
-        // Stop intelligence
         intelligence.stop();
 
         // Auto-generate end-of-meeting summary
@@ -1988,7 +1982,7 @@ async function handleInboundMessage(message: InboundMessage, reply?: ReplyFn): P
   }
 }
 
-// ─── Intelligence → WebSocket Bridge ───────────────────────────────────────
+// Intelligence → WebSocket Bridge
 
 // Inject project + context-doc awareness into a worker's params (once per
 // suggestion — the params object that the worker will actually execute with).
@@ -2139,7 +2133,7 @@ intelligence.onContextSummary((summary) => {
   });
 });
 
-// ─── Worker Events → WebSocket Bridge ──────────────────────────────────────
+// Worker Events → WebSocket Bridge
 
 /**
  * Persist an action status that arrived AFTER the session's store was closed
@@ -2311,7 +2305,7 @@ streaming?.on('replay', ({ chunks }: { chunks: StreamChunk[] }) => {
   for (const c of chunks) void transcribeChunk(c.wavBuffer, c.source, c.meta, false);
 });
 
-// ─── Intelligence Events ───────────────────────────────────────────────────
+// Intelligence Events
 
 intelligence.on('intelligence.eval', (data) => {
   eventLogger?.log('intelligence.eval', data);
@@ -2366,7 +2360,7 @@ setOpenAiQuotaHandler((state) => {
   if (state === 'blocked') broadcast({ type: 'intelligence.error', source: 'openai', message, at: Date.now() });
 });
 
-// ─── Startup ───────────────────────────────────────────────────────────────
+// Startup
 
 async function start(): Promise<void> {
   // Ensure base directory exists
@@ -2383,7 +2377,6 @@ async function start(): Promise<void> {
   // Cleanup stale shared presence from a previous crash
   cleanStalePresence();
 
-  // Cleanup old sessions
   const cleanupResult = cleanupOldSessions(configuredRetentionDays);
   if (cleanupResult.deleted.length > 0) {
     console.log(
@@ -2456,7 +2449,7 @@ async function start(): Promise<void> {
 // Reference to TCP server so shutdown can close it
 let tcpServerRef: ReturnType<typeof createServer> | null = null;
 
-// ─── Graceful Shutdown ─────────────────────────────────────────────────────
+// Graceful Shutdown
 
 async function shutdown(signal: string): Promise<void> {
   console.log(`\n[Server] Received ${signal}, shutting down...`);
@@ -2549,7 +2542,7 @@ if (!duoHost) {
     shutdown('unhandledRejection');
   });
 
-  // ─── Start Server ──────────────────────────────────────────────────────────
+  // Start Server
 
   start().catch((error) => {
     console.error('[Server] Failed to start:', error);

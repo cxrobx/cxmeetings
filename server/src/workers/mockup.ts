@@ -124,7 +124,7 @@ export class MockupWorker implements Worker {
     const contextSuffix = context ? `\n\nMeeting context:\n${context}` : '';
 
     try {
-      // ── Phase A: fast ASCII wireframe (shown immediately) ──
+      // Phase A: fast ASCII wireframe (shown immediately)
       // In revision mode with a base wireframe, hand the model the original and
       // ask for the full updated version; otherwise design from scratch.
       const asciiPrompt =
@@ -157,7 +157,7 @@ export class MockupWorker implements Worker {
         artifacts: [asciiArtifact],
       });
 
-      // ── Phase B: styled, self-contained HTML mockup ──
+      // Phase B: styled, self-contained HTML mockup
       let html: string | null = null;
       let htmlError: string | null = null;
       try {

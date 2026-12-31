@@ -11,7 +11,6 @@ enum SessionState: String, Codable {
     case error
     case archived
 
-    /// Valid transitions from this state
     var validTransitions: [SessionState] {
         switch self {
         case .idle:     return [.priming]

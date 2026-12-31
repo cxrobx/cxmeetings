@@ -232,8 +232,6 @@ export function buildMeetingSnapshot(input: MeetingSnapshotInput): string {
   return sections.join('\n\n');
 }
 
-// ─── Attachments ───────────────────────────────────────────────────────────
-
 export type ChatAttachmentKind = 'quote' | 'card' | 'tab' | 'pulse' | 'answer';
 const KINDS: ChatAttachmentKind[] = ['quote', 'card', 'tab', 'pulse', 'answer'];
 

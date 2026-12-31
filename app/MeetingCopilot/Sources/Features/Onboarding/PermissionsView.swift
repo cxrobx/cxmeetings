@@ -21,7 +21,6 @@ struct PermissionsView: View {
 
     var body: some View {
         VStack(spacing: 24) {
-            // Header
             VStack(spacing: 8) {
                 Image(systemName: "lock.shield")
                     .font(.system(size: 40))
@@ -117,10 +116,8 @@ struct PermissionsView: View {
     private func checkPermissions() async {
         isCheckingPermissions = true
 
-        // Check screen recording
         screenRecordingGranted = await checkScreenRecordingPermission()
 
-        // Check microphone
         microphoneGranted = checkMicrophonePermission()
 
         // Check accessibility (optional — global hotkey only)

@@ -57,7 +57,7 @@ fetch() { # fetch URL OUTFILE: https only, including after redirects
     curl --proto '=https' --proto-redir '=https' --tlsv1.2 -fsSL --retry 2 --max-time 900 -o "$2" "$1"
 }
 
-# -- Locate the appcast ------------------------------------------------------------
+# Locate the appcast
 case "$FEED" in
     http://*)  die "the feed must be https, got $FEED" ;;
     https://*) MODE=remote; XML="$TMP/appcast.xml"
@@ -77,7 +77,7 @@ xp() { xmllint --xpath "string($1)" "$XML" 2>/dev/null || true; }
 COUNT="$(xmllint --xpath 'count(//item)' "$XML")"
 [[ "$COUNT" -ge 1 ]] || die "the appcast has no <item>"
 
-# -- Each item ----------------------------------------------------------------------
+# Each item
 for i in $(seq 1 "$COUNT"); do
     item="//item[$i]"
     url="$(xp "$item/enclosure/@url")"

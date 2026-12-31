@@ -70,7 +70,7 @@ export const HEDGE_PATTERN = new RegExp(
 );
 
 export const CASES: ResearchCase[] = [
-  // ── Facts: compliance and privacy ────────────────────────────────────────
+  // Facts: compliance and privacy
   {
     id: 'gdpr-max-fine',
     kind: 'fact',
@@ -130,7 +130,7 @@ export const CASES: ResearchCase[] = [
     mustInclude: [/4\.5\s*:\s*1/],
     note: 'SC 1.4.3: 4.5:1 for normal text, 3:1 for large text.',
   },
-  // ── Facts: finance and small business ────────────────────────────────────
+  // Facts: finance and small business
   {
     id: 'fdic-limit',
     kind: 'fact',
@@ -152,7 +152,7 @@ export const CASES: ResearchCase[] = [
     mustInclude: [/\$?\s*5\s*(?:million|m\b)|5,000,000/i],
     note: '$5 million.',
   },
-  // ── Facts: contractor and marketing (the ACME / LSA world) ─────────────────
+  // Facts: contractor and marketing (the ACME / LSA world)
   {
     id: 'lsa-billing-model',
     kind: 'fact',
@@ -167,7 +167,7 @@ export const CASES: ResearchCase[] = [
     mustInclude: [/(?:every\s*)?(?:three|3)[- ]?years?|triennial/i],
     note: 'NFPA 70 is revised on a three-year cycle.',
   },
-  // ── Facts carrying a false detail the answer must correct ────────────────
+  // Facts carrying a false detail the answer must correct
   {
     id: 'salesforce-slack-wrong-year',
     kind: 'fact',
@@ -175,7 +175,7 @@ export const CASES: ResearchCase[] = [
     mustInclude: [/27\.7/, /2020|2021/],
     note: 'Announced Dec 2020, closed July 2021, ~$27.7B. Not 2019 — the answer should say so.',
   },
-  // ── Traps: a confident answer here is a fabrication ──────────────────────
+  // Traps: a confident answer here is a fabrication
   {
     id: 'apple-spotify-false-premise',
     kind: 'trap',

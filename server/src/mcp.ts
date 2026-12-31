@@ -36,8 +36,6 @@ import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import WebSocket from 'ws';
 
-// ─── Endpoint ────────────────────────────────────────────────────────────────
-
 export interface Endpoint {
   /** The server's Unix socket, or null for TCP only. */
   socketPath: string | null;
@@ -105,7 +103,7 @@ export async function getJson(ep: Endpoint, path: string, timeoutMs = 4_000): Pr
   );
 }
 
-// ─── WebSocket connection ────────────────────────────────────────────────────
+// WebSocket connection
 
 type Msg = Record<string, any>;
 
@@ -207,7 +205,7 @@ export async function connect(ep: Endpoint, timeoutMs = 4_000): Promise<Conn> {
   );
 }
 
-// ─── Tool plumbing ───────────────────────────────────────────────────────────
+// Tool plumbing
 
 export interface ToolResult {
   content: Array<{ type: 'text'; text: string }>;
@@ -305,8 +303,6 @@ function closedPromise(conn: Conn): Promise<{ closed: string }> {
 function secs(ms: number): string {
   return `${Math.round(ms / 1000)} s`;
 }
-
-// ─── Tools ───────────────────────────────────────────────────────────────────
 
 export async function toolStatus(_args: Msg, opts: ToolOptions = {}): Promise<ToolResult> {
   const ep = opts.endpoint ?? endpointFromEnv();
@@ -692,7 +688,7 @@ export async function toolResearch(args: Msg, opts: ToolOptions = {}): Promise<T
   }
 }
 
-// ─── MCP surface ─────────────────────────────────────────────────────────────
+// MCP surface
 
 export const TOOLS = [
   {

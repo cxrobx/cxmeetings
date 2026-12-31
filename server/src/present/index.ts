@@ -23,7 +23,7 @@ import { readSessionTabs } from '../prep/staged.js';
 import { buildEvidencePage, evidenceView, sessionDirFor, snapshotFile, withSelectionBridge } from './evidence.js';
 import { ChatError, type ChatEvent, type ChatService } from '../chat/service.js';
 
-// ─── Highlight-to-ask prompts ───────────────────────────────────────────────
+// Highlight-to-ask prompts
 const ASK_SYSTEM: Record<string, string> = {
   factcheck:
     'You fact-check a single claim highlighted from a live meeting transcript. ' +
@@ -129,7 +129,7 @@ export function createPresentRouter(registry: WorkerRegistry, options: PresentRo
     typeof req.query.session === 'string' ? req.query.session : options.getSessionId?.();
   const sseClients = new Set<Response>();
 
-  // ─── SSE Bridge: registry events → browser ────────────────────────────
+  // SSE Bridge: registry events → browser
   const onActionStatus = (action: ActionLifecycle) => {
     let eventName: string;
     if (action.state === 'suggested') {
@@ -160,7 +160,7 @@ export function createPresentRouter(registry: WorkerRegistry, options: PresentRo
 
   registry.on('action.status', onActionStatus);
 
-  // ─── GET /present — HTML dashboard ──────────────────────────────────
+  // GET /present — HTML dashboard
   // The vault palette is spliced in before the page is sent, so the dashboard
   // arrives already in the vault's colours (see present/vault-look.ts). No-store
   // because the palette can change between loads and WKWebView caches happily.
@@ -178,7 +178,7 @@ export function createPresentRouter(registry: WorkerRegistry, options: PresentRo
     res.json(await getVaultLook());
   });
 
-  // ─── GET /mock — design exploration page (dev only, static data) ─────
+  // GET /mock — design exploration page (dev only, static data)
   // Read from disk on every request so edits show on refresh. mock.html is
   // not compiled or bundled, so under dist/ we fall back to the src copy;
   // in the packaged app neither exists and this 404s, which is fine.
@@ -195,7 +195,7 @@ export function createPresentRouter(registry: WorkerRegistry, options: PresentRo
     res.type('html').send(readFileSync(file, 'utf8'));
   });
 
-  // ─── GET /present/actions — JSON snapshot (live or stored session) ───
+  // GET /present/actions — JSON snapshot (live or stored session)
   router.get('/present/actions', (req, res) => {
     const sessionId = req.query.session as string | undefined;
 
@@ -390,7 +390,7 @@ export function createPresentRouter(registry: WorkerRegistry, options: PresentRo
     res.json({ revoked: true });
   });
 
-  // ─── GET /present/transcript — transcript segments for stored session ─
+  // GET /present/transcript — transcript segments for stored session
   router.get('/present/transcript', (req, res) => {
     const sessionId = req.query.session as string | undefined;
     if (!isSessionId(sessionId)) {
@@ -420,7 +420,7 @@ export function createPresentRouter(registry: WorkerRegistry, options: PresentRo
     }
   });
 
-  // ─── GET /present/coach — coach cards a stored session showed ───────
+  // GET /present/coach — coach cards a stored session showed
   router.get('/present/coach', (req, res) => {
     const sessionId = req.query.session as string | undefined;
     if (!isSessionId(sessionId)) {
@@ -502,7 +502,7 @@ export function createPresentRouter(registry: WorkerRegistry, options: PresentRo
     }
   });
 
-  // ─── POST /present/review — self-review for a PAST (ended) meeting ────────
+  // POST /present/review — self-review for a PAST (ended) meeting
   // Returns the review SAVED with the meeting (in its `action` table) when one
   // exists, so reopening a past review is instant and stable. With {refresh:true}
   // it regenerates: runs the ReviewWorker on the stored transcript and persists
@@ -785,7 +785,7 @@ export function createPresentRouter(registry: WorkerRegistry, options: PresentRo
     }
   });
 
-  // ─── GET /present/events — SSE stream (fallback for replay) ─────────
+  // GET /present/events — SSE stream (fallback for replay)
   router.get('/present/events', (req, res) => {
     res.writeHead(200, {
       'Content-Type': 'text/event-stream',

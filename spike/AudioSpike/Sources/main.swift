@@ -21,7 +21,6 @@ func writeWAV(pcmData: Data, sampleRate: Int, channels: Int, bitsPerSample: Int,
 
     var header = Data()
 
-    // RIFF header
     header.append(contentsOf: "RIFF".utf8)
     header.append(contentsOf: withUnsafeBytes(of: fileSize.littleEndian) { Array($0) })
     header.append(contentsOf: "WAVE".utf8)
@@ -444,7 +443,7 @@ func run() async {
     printAudioDeviceInfo()
     print("")
 
-    // --- Step 1: Request ScreenCaptureKit permission and enumerate content ---
+    // Step 1: Request ScreenCaptureKit permission and enumerate content
     print("[SCK] Requesting ScreenCaptureKit permission...")
 
     let content: SCShareableContent
@@ -478,7 +477,7 @@ func run() async {
     }
     print("")
 
-    // --- Step 2: Configure SCStream for audio-only capture ---
+    // Step 2: Configure SCStream for audio-only capture
     print("[SCK] Configuring audio-only stream...")
 
     // Use a display-based filter to capture all system audio
@@ -511,16 +510,16 @@ func run() async {
         exit(1)
     }
 
-    // --- Step 3: Set up microphone capture ---
+    // Step 3: Set up microphone capture
     print("[Mic] Setting up microphone capture...")
 
     let micCapture = MicrophoneCapture()
 
-    // --- Step 3.5: Set up audio route change observer ---
+    // Step 3.5: Set up audio route change observer
     let routeObserver = AudioRouteObserver()
     _ = routeObserver  // retain for lifetime of capture
 
-    // --- Step 4: Start capturing ---
+    // Step 4: Start capturing
     print("")
     print("Starting audio capture for \(captureDurationSeconds) seconds...")
     print("")
@@ -542,7 +541,7 @@ func run() async {
         print("  Continuing with system audio only...")
     }
 
-    // --- Step 5: Wait for capture duration with progress ---
+    // Step 5: Wait for capture duration with progress
     let startTime = Date()
 
     for _ in stride(from: 5, through: captureDurationSeconds, by: 5) {
@@ -558,7 +557,7 @@ func run() async {
         try? await Task.sleep(nanoseconds: UInt64(remaining * 1_000_000_000))
     }
 
-    // --- Step 6: Stop capturing ---
+    // Step 6: Stop capturing
     print("")
     print("Stopping capture...")
 
@@ -571,7 +570,7 @@ func run() async {
 
     micCapture.stop()
 
-    // --- Step 7: Write WAV files ---
+    // Step 7: Write WAV files
     print("")
     print("Writing WAV files...")
 
@@ -619,7 +618,7 @@ func run() async {
         print("[Mic] ERROR writing mic_audio.wav: \(error)")
     }
 
-    // --- Summary ---
+    // Summary
     print("")
     print("=========================================================")
     print("AudioSpike capture complete.")
@@ -637,7 +636,7 @@ func run() async {
     print("=========================================================")
 }
 
-// --- Launch async entry point from synchronous CLI context ---
+// Launch async entry point from synchronous CLI context
 
 let semaphore = DispatchSemaphore(value: 0)
 var exitCode: Int32 = 0

@@ -306,7 +306,6 @@ final class SessionManager {
         let connected = await webSocketClient.getIsConnected()
         appLog("[Session] WebSocket connected=\(connected)")
 
-        // Start audio capture
         appLog("[Session] Starting audio capture...")
         let frameContinuation = startFrameSender()
         audioCaptureManager.onMicDead = { [weak self] message in

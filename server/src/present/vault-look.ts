@@ -78,7 +78,7 @@ const TRANSLATOR_VERSION = 2;
 export const DARK_ACCENT = '255 69 58';
 export const DARK_ACCENT_HOVER = '255 105 97';
 
-// ─── Grammar ────────────────────────────────────────────────────────────────
+// Grammar
 // Onyx validates harder than this on the way in (markdown_theme._UNSAFE, and a
 // palette built only from parsed numbers). We re-check anyway: this module is
 // the boundary, and it is one process away from the page.
@@ -109,7 +109,7 @@ const RGB_TOKENS = ['line', 'line-soft'] as const;
 
 type RGB = [number, number, number];
 
-// ─── Colour helpers (ported from vault_look.py so the maths agrees) ─────────
+// Colour helpers (ported from vault_look.py so the maths agrees)
 
 function triplet(value: string): RGB | null {
   if (!TRIPLET.test(value)) return null;
@@ -157,7 +157,7 @@ function composite(value: string, ground: RGB): RGB | null {
   return mix(ground, color, alpha);
 }
 
-// ─── Parsing Onyx's stylesheet ──────────────────────────────────────────────
+// Parsing Onyx's stylesheet
 
 /**
  * The declarations of Onyx's own `:root.vault-look` block, validated.
@@ -209,7 +209,7 @@ export function parseOnyxPalette(payload: unknown): VaultPalette | null {
   return { mode, tokens, revision: `${revision}-${TRANSLATOR_VERSION}` };
 }
 
-// ─── Translation into the dashboard's tokens ────────────────────────────────
+// Translation into the dashboard's tokens
 
 /**
  * The vault palette in the dashboard's own token names.
@@ -285,7 +285,7 @@ export function accentInk(accent: RGB, ground: RGB, ink: RGB): RGB {
   return best;
 }
 
-// ─── Fetch, cache, fall back ────────────────────────────────────────────────
+// Fetch, cache, fall back
 
 function cacheFile(): string {
   const dir = process.env.COPILOT_SETTINGS_DIR ?? join(homedir(), '.meeting-copilot');
@@ -423,7 +423,7 @@ export function resetVaultLookCache(): void {
   loggedSource = null;
 }
 
-// ─── First paint ────────────────────────────────────────────────────────────
+// First paint
 
 const HTML_TAG = '<html lang="en" data-theme="dark">';
 

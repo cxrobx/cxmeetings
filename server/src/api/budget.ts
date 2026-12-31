@@ -41,7 +41,7 @@ const maxDollars = envLimit('COPILOT_MAX_LLM_DOLLARS_PER_SESSION', 10);
 const maxRequests = envLimit('COPILOT_MAX_LLM_REQUESTS_PER_SESSION', Infinity);
 const maxTokens = envLimit('COPILOT_MAX_LLM_TOKENS_PER_SESSION', Infinity);
 
-// ─── Runaway detection: a one-minute window ─────────────────────────────────
+// Runaway detection: a one-minute window
 //
 // What the count ceilings were really for is catching a loop, and a loop is a
 // RATE. Measured on real meetings: 15–17 requests/min median, 36 peak; 31–43k

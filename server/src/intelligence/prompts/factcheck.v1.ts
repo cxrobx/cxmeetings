@@ -61,7 +61,7 @@ export const FACTCHECK_EXTRACT_SCHEMA = {
   },
 } as const;
 
-// ─── Tier 1: model-knowledge assessment (cheap, fast — no tools) ──────────
+// Tier 1: model-knowledge assessment (cheap, fast — no tools)
 // Routes the claim: confident-correct stops here; suspect / uncertain /
 // time-sensitive claims escalate to web verification.
 

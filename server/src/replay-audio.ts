@@ -25,15 +25,11 @@ import {
   BYTES_PER_CHUNK,
 } from './audio/chunkConfig.js';
 
-// ─── Config ─────────────────────────────────────────────────────────────────
-
 const CHUNK_DURATION_SEC = CHUNK_DURATION_SECONDS; // shared with production
 const CHUNK_ADVANCE_SEC = CHUNK_DURATION_SECONDS - CHUNK_OVERLAP_SECONDS;
 const OVERLAP_BYTES =
   CHUNK_OVERLAP_SECONDS * SAMPLE_RATE * BYTES_PER_SAMPLE * CHANNELS;
 const WAV_HEADER_SIZE = 44;
-
-// ─── Args ───────────────────────────────────────────────────────────────────
 
 function parseArgs() {
   const args = process.argv.slice(2);
@@ -89,7 +85,7 @@ function parseArgs() {
   return { recordingDir, speed, port, autoApprove, minutes, agenda };
 }
 
-// ─── WAV Utilities ──────────────────────────────────────────────────────────
+// WAV Utilities
 
 /** Read raw PCM data from a WAV file (strips the 44-byte header). */
 function readWavPcm(filePath: string): Buffer {
@@ -101,7 +97,6 @@ function readWavPcm(filePath: string): Buffer {
 function createWavHeader(dataLength: number): Buffer {
   const header = Buffer.alloc(44);
 
-  // RIFF header
   header.write('RIFF', 0);
   header.writeUInt32LE(36 + dataLength, 4); // file size - 8
   header.write('WAVE', 8);
@@ -147,8 +142,6 @@ function chunkWithHeaders(
   return chunks;
 }
 
-// ─── Manifest ───────────────────────────────────────────────────────────────
-
 interface Manifest {
   sessionId: string;
   meetingContext?: {
@@ -167,8 +160,6 @@ function loadManifest(dir: string): Manifest {
   return JSON.parse(readFileSync(manifestPath, 'utf-8'));
 }
 
-// ─── Helpers ────────────────────────────────────────────────────────────────
-
 function sleep(ms: number): Promise<void> {
   return new Promise((r) => setTimeout(r, ms));
 }
@@ -178,8 +169,6 @@ function formatTime(totalSec: number): string {
   const s = totalSec % 60;
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
-
-// ─── Stats ──────────────────────────────────────────────────────────────────
 
 interface Stats {
   chunksSent: number;
@@ -205,12 +194,9 @@ interface Stats {
   debugSnapshot?: any;
 }
 
-// ─── Main ───────────────────────────────────────────────────────────────────
-
 async function main(): Promise<void> {
   const { recordingDir, speed, port, autoApprove, minutes, agenda } = parseArgs();
 
-  // Load manifest
   const manifest = loadManifest(recordingDir);
   console.log(`\n╔══════════════════════════════════════════════════════════════╗`);
   console.log(`║  Meeting Copilot — Audio Replay                             ║`);
@@ -275,7 +261,6 @@ async function main(): Promise<void> {
   console.log(`\n  Total chunks: ${maxChunks} per track`);
   console.log(`  Est. replay:  ${(estimatedDuration / 60).toFixed(1)} min at ${speed}x speed\n`);
 
-  // Connect to server
   console.log('Connecting to server...');
   const ws = new WebSocket(`ws://localhost:${port}`);
 

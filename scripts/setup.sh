@@ -29,7 +29,6 @@ if [ ! -f /opt/homebrew/opt/whisper-cpp/libexec/include/whisper.h ] && \
     exit 1
 fi
 
-# Create data directories
 echo "[1/4] Creating data directories..."
 mkdir -p "$DATA_DIR/sessions"
 mkdir -p "$MODELS_DIR"
@@ -122,7 +121,7 @@ if [ ! -f "$VAD_MODEL" ]; then
     echo "  Downloaded: $VAD_MODEL"
 fi
 
-# ── Parakeet (default transcription backend) ─────────────────────────────────
+# Parakeet (default transcription backend)
 # Parakeet-TDT (via parakeet-mlx) is the default backend — best local accuracy
 # on meeting speech, fully on-device. It runs via `uv` (PEP-723 inline deps),
 # so the only prerequisite is uv + a one-time model pull. whisper stays as the

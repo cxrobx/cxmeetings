@@ -1,6 +1,6 @@
 
 (function() {
-  // ─── DOM Refs ───────────────────────────────────────────────
+  // DOM Refs
   var statusDot = document.getElementById('statusDot');
   var headerTitle = document.getElementById('headerTitle');
   var statePill = document.getElementById('statePill');
@@ -87,7 +87,7 @@
   // { prepId, brief } for a staged prep, { brief, sources } for the Prep button's.
   var pendingPrep = null;
 
-  // ─── Coach: pulse, questions, answer card ─────────────────
+  // Coach: pulse, questions, answer card
   // Progressive disclosure. The coach head is one line: the latest pulse
   // (dot + one-line read) and the three questions. The answer card under it
   // appears only when someone asked, a read escalates, or it is a close-out.
@@ -382,7 +382,6 @@
     window.coachAsk(kind);
   });
 
-  // ─── State ──────────────────────────────────────────────────
   var params = new URLSearchParams(window.location.search);
   var replaySessionId = params.get('session');
   var isReplay = !!replaySessionId;
@@ -783,7 +782,7 @@
     return currentTextareaValue();
   }
 
-  // ─── Context Source Management ─────────────────────────────
+  // Context Source Management
   var ctxAddingType = null; // 'file' or 'folder' when input is visible
   var ctxError = ''; // error message to display
   // Ticked paths, so a form rebuild (WS reconnect, settings save) keeps them.
@@ -991,7 +990,7 @@
     return signals;
   }
 
-  // ─── Agenda Tracker ────────────────────────────────────────
+  // Agenda Tracker
   function renderAgendaStatus(status) {
     stageLastAgenda = status;
     if (stageActive) stageRenderAgenda();
@@ -1052,7 +1051,6 @@
     agendaProgressEl.className = 'agenda-progress';
   }
 
-  // ─── Utilities ─────────────────────────────────────────────
   function escapeHtml(s) { return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 
   function renderMarkdown(text) {
@@ -1118,7 +1116,6 @@
     return new Date(epochMs).toLocaleTimeString([], { hour:'2-digit', minute:'2-digit', second:'2-digit' });
   }
 
-  // ─── Timer ─────────────────────────────────────────────────
   function startTimer() {
     stopTimer();
     timerInterval = setInterval(function() {
@@ -1133,7 +1130,7 @@
     if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
   }
 
-  // ─── Post-meeting hand-off ──────────────────────────────────
+  // Post-meeting hand-off
   // When a meeting ends, open its saved record (summary + self-review, read from
   // the session's own DB) instead of leaving the live view up. The live view can
   // be empty: if the socket drops during wrap-up the finished cards are never
@@ -1155,7 +1152,7 @@
     return true;
   }
 
-  // ─── Ending watchdog ───────────────────────────────────────
+  // Ending watchdog
   // Safety net so the UI can never strand on "Ending…". If the server's terminal
   // 'archived' broadcast never arrives within ENDING_WATCHDOG_MS, force the
   // archived view locally. Worker results still stream in via action.status, and
@@ -1178,7 +1175,6 @@
     if (endingWatchdog) { clearTimeout(endingWatchdog); endingWatchdog = null; }
   }
 
-  // ─── Stats ─────────────────────────────────────────────────
   function updateStats() {
     document.getElementById('statSegments').textContent = segments.length;
     document.getElementById('statWords').textContent = totalWords;
@@ -1203,7 +1199,7 @@
     el.innerHTML = total + (pending > 0 ? ' <small>' + pending + ' pending</small>' : '');
   }
 
-  // ─── Intelligence Status ───────────────────────────────────
+  // Intelligence Status
   var INTEL_PHASE_TEXT = {
     idle: 'Listening',
     evaluating: 'Evaluating recent conversation\u2026',
@@ -1217,7 +1213,7 @@
     intelStatusEl.title = INTEL_PHASE_TEXT[phase];
   }
 
-  // ─── Intelligence error badge ──────────────────────────────
+  // Intelligence error badge
   // Realtime failures (triage/suggest/agenda/coach/factcheck/compression)
   // used to vanish into server.log; now they count into a small ⚠ badge next
   // to the status row. A degraded message means the AI has stopped (only
@@ -1309,14 +1305,13 @@
     document.addEventListener('mousedown', onDocDown);
   };
 
-  // ─── UI State Transitions ─────────────────────────────────
+  // UI State Transitions
   var receivedSessionState = false;
   function updateUI() {
     // Late callbacks can finish between the archived snapshot and navigation.
     if (openingReview) return;
     chatSync();
     if (!isReplay && sessionState !== 'archived') followUp.sync(chatSessionKey(), sessionState === 'ending');
-    // State pill
     statePill.className = 'state-pill ' + sessionState;
     statePill.textContent = sessionState.charAt(0).toUpperCase() + sessionState.slice(1);
 
@@ -1342,7 +1337,6 @@
       audioIndicator.className = 'audio-indicator' + (recActive ? ' visible' : '');
     }
 
-    // Header title
     headerTitle.textContent = sessionTitle || '';
 
     // Start/Stop button + New Meeting button
@@ -1425,7 +1419,7 @@
     dot.classList.add('flash');
   }
 
-  // ─── Standing goals (from recent self-reviews) ────────────
+  // Standing goals (from recent self-reviews)
   // What the post-meeting reviews keep repeating, pre-filled into the private
   // goals the coach reads. Only while the box is empty and untouched, so it
   // never overwrites the user's own words; fetched once per page.
@@ -1748,7 +1742,7 @@
   });
   setInterval(function() { refreshStagedPreps(true); }, 30000);
 
-  // ─── Menu bar commands ────────────────────────────────────
+  // Menu bar commands
   // The native menu bar popover drives the dashboard through this one entry
   // point (SessionManager.runDashboardCommand). start / invite / history need
   // the idle start form, which a past-session view doesn't have, so from
@@ -2005,7 +1999,7 @@
   // smooth scroll would otherwise shut the menu as it opens.
   window.addEventListener('resize', qaCloseMenu);
 
-  // ─── Focus level + card rows (progressive disclosure) ──────
+  // Focus level + card rows (progressive disclosure)
   // Three levels for the middle column; see the CSS block of the same name.
   // A finished card shows as a one-line row; the newest one is open until a
   // newer one arrives, and a card opened or closed by hand stays that way.
@@ -2278,7 +2272,7 @@
     wsSend({ type: 'feature.toggle', feature: name, enabled: !featureState[name] });
   };
 
-  // ─── Session Controls ─────────────────────────────────────
+  // Session Controls
   window.newMeeting = function() {
     // Reset client-side state from archived → idle so the setup form re-renders.
     // Server is already idle/archived; the next session.start will move it forward.
@@ -2514,7 +2508,7 @@
     wsSend(msg);
   };
 
-  // ─── Project picker (autocomplete combobox) ────────────────
+  // Project picker (autocomplete combobox)
   // Replaces a 37-row checkbox grid. Matching is LOCAL — see
   // server/src/project/match.ts for why this is not a model call.
   var selectedProjects = [];
@@ -2677,7 +2671,6 @@
     }
   });
 
-  // ─── Toasts ───────────────────────────────────────────────
   function showToast(message, opts) {
     opts = opts || {};
     var duration = opts.duration || 4000;
@@ -2735,7 +2728,7 @@
     showToast((ACTION_LABELS[type] || type) + ' queued');
   };
 
-  // ─── Optimistic card feedback ──────────────────────────────
+  // Optimistic card feedback
   // Approve/Cancel disable the card's buttons and show a busy label until the
   // server echoes an action.status for that id. If no echo arrives (server
   // silently dropped it, or the socket died right after send), revert and say
@@ -2844,7 +2837,7 @@
     markOptimistic(id, 'cancel', '.btn-ghost-red', 'Cancelling\u2026');
   };
 
-  // ─── Mockup ASCII/HTML toggle + open/download ──────────────
+  // Mockup ASCII/HTML toggle + open/download
   // Escape a full HTML document for use inside an iframe srcdoc="" attribute.
   function escapeSrcdoc(s) { return String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;'); }
 
@@ -3729,7 +3722,7 @@
     });
   }
 
-  // ─── Card right-click menu (Summarize / Custom / Mockup) ───
+  // Card right-click menu (Summarize / Custom / Mockup)
   // Mirrors the ask widget: right-click a result card with no text selected to
   // act on the WHOLE card. Highlighting text inside a card instead opens the
   // same ask menu the transcript uses (handled in the resultsEl listener below).
@@ -3905,7 +3898,7 @@
     return { text: text.slice(0, 1500), context: ctx, label: cardTitleEl ? (cardTitleEl.innerText || 'Card') : 'Card', rect: range.getBoundingClientRect() };
   }
 
-  // ─── Selection mini-toolbar ────────────────────────────────
+  // Selection mini-toolbar
   // Highlight-to-ask used to be reachable ONLY via right-click — zero
   // affordance. A floating toolbar now appears over any text selection in
   // the transcript or result cards, offering the same startAsk actions.
@@ -4273,7 +4266,7 @@
       (meta ? '<div class="chat-meta">' + meta + '</div>' : '') + '</div>';
   }
 
-  // ─── Task drafts (chat/tasks.ts) ─────────────────────────────
+  // Task drafts (chat/tasks.ts)
   // Unsent edits live here so a re-render (a new message) keeps them.
   var chatTaskEdits = {};
   var CHAT_TASK_PRIORITIES = [[0, 'P0 Urgent'], [1, 'P1 High'], [2, 'P2 Normal'], [3, 'P3 Low']];
@@ -4743,8 +4736,8 @@
     };
   }
 
-  // ─── Transcript ───────────────────────────────────────────
-  // ─── Pausable auto-scroll ──────────────────────────────────
+  // Transcript
+  // Pausable auto-scroll
   // Live mode is newest-first (pinned edge = top); replay is chronological
   // (pinned edge = bottom). Scrolling away suspends the auto-scroll so the
   // feed stops yanking mid-read; new segments count into a pill instead.
@@ -5188,7 +5181,7 @@
     else stageClearSuggestion(action.id);
   }
 
-  // ─── Fact-check Flags ─────────────────────────────────────
+  // Fact-check Flags
   function renderFactFlag(flag) {
     if (factFlagCards.has(flag.id)) return; // replayed on reconnect
     var card = document.createElement('div');
@@ -5227,7 +5220,7 @@
     rebuildToc();
   }
 
-  // ─── Coach Strip ("say next") ─────────────────────────────
+  // Coach Strip ("say next")
   var COACH_LABELS = {
     pressure: 'Pressure',
     objection: 'Objection',
@@ -5438,7 +5431,7 @@
 
   window.clearCoachHistory = function() { setCoachHistory([], false); };
 
-  // ─── Theme ────────────────────────────────────────────────
+  // Theme
   // data-theme on <html> drives every token; the pre-paint script in <head>
   // has already applied the stored choice, so this only has to keep the
   // button label in sync and write changes back.
@@ -5543,7 +5536,7 @@
     if (!document.hidden) window.refreshVaultLook();
   });
 
-  // ─── Stage View ───────────────────────────────────────────
+  // Stage View
   // Full-screen presentation mode: agenda dots, a large teleprompter, and
   // only the two things worth interrupting for (a suggestion, a coach line).
   //
@@ -5905,7 +5898,6 @@
     renderCoachSuggestion: renderCoachSuggestion,
   };
 
-  // ─── TOC ──────────────────────────────────────────────────
   function rebuildToc() {
     tocEntries.innerHTML = '';
     resultsEl.querySelectorAll('.card').forEach(function(card) {
@@ -5987,7 +5979,7 @@
     });
   }, { passive: true });
 
-  // ─── Session History ──────────────────────────────────────
+  // Session History
   var sessionManageMode = false;
 
   window.showSessionHistory = function() {
@@ -6084,7 +6076,6 @@
     });
   }
 
-  // ─── Settings ──────────────────────────────────────────────
   function settingsMicBridge() {
     return !!(window.__copilotNativeBridge && window.__copilotNativeBridge.listMics);
   }
@@ -6412,7 +6403,7 @@
     });
   };
 
-  // ─── Pause / Resume ───────────────────────────────────────
+  // Pause / Resume
   // The server owns it (session/pause.ts); this page shows it and asks.
   // Names carry a pause prefix: one script scope (gotcha #24).
   var pauseState = { paused: false, pausedAt: null, pausedMs: 0, at: 0 };
@@ -6460,7 +6451,7 @@
     }
   });
 
-  // ─── Capture health banner ────────────────────────────────
+  // Capture health banner
   // The server's own watchdog (capture/track-watch.ts) says a track is not
   // arriving. Only the mic gets a banner: it is the side nothing else reports.
   function capShowHealth(h) {
@@ -6486,7 +6477,7 @@
     }
   });
 
-  // ─── WebSocket ────────────────────────────────────────────
+  // WebSocket
   var wsRetries = 0;
   var maxRetries = 20;
 
@@ -6879,7 +6870,6 @@
     source.onerror = function() { statusDot.className = 'status-dot disconnected'; };
   }
 
-  // ─── Init ─────────────────────────────────────────────────
   if (isReplay) {
     // Replay mode: load from stored session
     sessionState = 'archived';
