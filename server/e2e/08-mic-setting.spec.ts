@@ -1,10 +1,8 @@
 import { expect, test } from '@playwright/test';
 import { run, watchPage } from './helpers.js';
 
-// Catches: the Settings microphone field (2026-10-02: the mic could only be
-// changed with `defaults write`, found out mid-meeting). In the app's panel the
-// native bridge lists the mics and Save sends a changed choice; a browser tab
-// has no bridge and shows no field.
+// Catches: the Settings microphone field. The app's native bridge lists mics and Save sends a
+// changed choice; a browser tab shows no field.
 test('Settings lists the app’s microphones and Save sends a changed choice', async ({ page }) => {
   const watch = watchPage(page);
   await page.addInitScript(() => {

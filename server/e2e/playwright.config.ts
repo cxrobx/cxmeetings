@@ -3,16 +3,12 @@ import { fileURLToPath } from 'node:url';
 import { defineConfig, devices } from '@playwright/test';
 
 /**
- * The ship gate (docs/quality-plan.md §5, C1): six WebKit specs against the
- * packaged server, run by scripts/ship.sh before it touches /Applications.
- * WebKit because that is the engine WKWebView uses; Chromium is not a
- * stand-in (gotcha #27 was a painting difference).
- *
- *   cd server && npm run e2e                  # the packaged dist/ bundle
- *   MC_E2E_SERVER=. npm run e2e               # this checkout's server/dist (after tsc)
- *
- * @playwright/test is pinned to 1.61.1: newer drivers cannot run the frozen
- * WebKit Playwright ships for macOS 14 (gotcha #30).
+ * Ship gate (docs/quality-plan.md §5, C1): WebKit specs against the packaged server, because
+ * WKWebView is WebKit and Chromium is no stand-in (gotcha #27).
+ *   cd server && npm run e2e # packaged dist/ bundle
+ *   MC_E2E_SERVER=. npm run e2e # this checkout's server/dist (after tsc)
+ * @playwright/test is pinned to 1.61.1: newer drivers can't run the frozen WebKit for macOS 14
+ * (gotcha #30).
  */
 const outputDir = process.env.MC_E2E_OUT ?? join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'dist', 'e2e');
 

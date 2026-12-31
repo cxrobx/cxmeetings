@@ -119,11 +119,8 @@ function createWavHeader(dataLength: number): Buffer {
 }
 
 /**
- * Split PCM into overlapping chunks and prepend a WAV header to each.
- * Matches production: stride = chunkSize - overlapBytes so consecutive
- * chunks share the last `overlap` bytes. Without this stride, replay
- * emits non-overlapping 4s windows every 4s, which doesn't exercise the
- * boundary-duplication or Phase-4 dedup logic at all.
+ * Overlapping WAV chunks with stride = chunkSize - overlapBytes, as in production; without
+ * overlap, replay wouldn't exercise the boundary-duplication or Phase-4 dedup logic.
  */
 function chunkWithHeaders(
   pcm: Buffer,

@@ -1,23 +1,13 @@
 import AppKit
 import Carbon.HIToolbox
 
-/// ⌃⌥1 / ⌃⌥2 / ⌃⌥3: the coach's three questions, from any app.
-///
-/// During a call the focus is in Zoom or Meet, so a shortcut inside the
-/// dashboard would never fire. These are Carbon hotkeys, not an NSEvent
-/// global monitor (what ⌘⇧M uses): they need no Accessibility grant, and
-/// they swallow the keystroke, so the meeting app does not also receive it.
-///
-/// Control is part of the chord on purpose. From macOS 15, RegisterEventHotKey
-/// refuses hotkeys whose only modifiers are Option or Option-Shift, so ⌥1
-/// would work on this Mac today and fail silently after an upgrade.
-///
-/// Registered only while a meeting is live, so the chords stay free for other
-/// apps the rest of the time. Registration is exclusive, which catches only
-/// part of the conflict (probed 2026-09-22): an app that registered the chord
-/// exclusively makes ours fail with eventHotKeyExistsErr (-9878), which the
-/// caller reports; an app that registered it without the flag cannot be seen,
-/// and loses the chord to us until the meeting ends.
+/// ⌃⌥1/2/3 ask the coach from any app. Carbon hotkeys, so they need no Accessibility grant and the
+/// meeting app doesn't receive the key.
+/// Control is required: from macOS 15, RegisterEventHotKey refuses Option or Option-Shift only
+/// chords.
+/// Registered only during a meeting. A clash with an exclusive registrant fails with
+/// eventHotKeyExistsErr (-9878), which the caller reports; a non-exclusive one can't be seen and
+/// loses the chord meanwhile.
 @MainActor
 final class CoachHotkeys {
     enum Ask: UInt32, CaseIterable {

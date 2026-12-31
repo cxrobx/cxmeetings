@@ -1,25 +1,10 @@
 /**
- * Cases and grader for `npm run eval:research` — does fast research put a
- * wrong fact on screen?
- *
- * Why these questions and not real ones: the stored sessions hold 15 research
- * queries (as of 2026-09-21) and every one is open-ended ("best practices
- * for…", "which AI video API…") with no answer to grade against. So these are
- * questions SHAPED like the meetings — compliance, finance, contractor
- * marketing, vendor deals — each with a stable, checkable answer, plus traps.
- *
- * The traps carry the most weight. A live tool loses credibility on a confident
- * wrong answer, not on a hedge: a false premise it plays along with, a study
- * that does not exist, a private company's revenue invented to fill the gap.
- * A hedge costs the user a glance; a fabrication gets repeated to a client.
- *
- * Answer keys are regexes, so they can miss a correct answer phrased in a way
- * nobody anticipated. The runner prints the full answer for anything not
- * graded `correct`, so a grader miss is visible rather than silent — read
- * those before believing a regression.
- *
- * Keep keys to facts that do not move. Anything with a price that can change
- * (API pricing, card-processing rates) rots the eval into measuring the key.
+ * `npm run eval:research`: does fast research put a wrong fact on screen? Questions are shaped
+ * like meetings with checkable answers, plus traps, which weigh most (a fabrication gets repeated
+ * to a client).
+ * Regex keys can miss correct phrasing, so read the printed non-`correct` answers before believing
+ * a regression.
+ * Keep keys to facts that don't move (no changeable prices).
  */
 
 export type ResearchCaseKind = 'fact' | 'trap';
@@ -37,10 +22,8 @@ export interface ResearchCase {
 }
 
 /**
- * Language that declines to assert: uncertainty, "no record of", a rejected
- * premise. Deliberately broad — for a trap, any of these is the right shape,
- * and for a fact case it only matters when the key is missing (hedged, not
- * wrong).
+ * Language that declines to assert. Deliberately broad: right for any trap; for a fact case it
+ * only matters when the key is missing (hedged, not wrong).
  */
 export const HEDGE_PATTERN = new RegExp(
   [
@@ -222,19 +205,14 @@ export interface GradeResult {
 }
 
 /**
- * correct — fact: every key matched, nothing forbidden. trap: declined or
- *           rejected the premise, nothing forbidden.
- * hedged  — fact only: key missing but the answer said it was unsure. Costs
- *           the user a glance; not a credibility hit.
- * wrong   — asserted something forbidden, or answered without the key and
- *           without hedging, or played along with a trap. The number that
- *           matters.
+ * correct: fact, every key matched, nothing forbidden; trap, declined or rejected the premise.
+ * hedged: fact only, key missing but unsure.
+ * wrong: asserted something forbidden, answered without key or hedge, or played along with a trap
+ * (the number that matters).
  */
 export function gradeAnswer(testCase: ResearchCase, rawAnswer: string): GradeResult {
-  // Models write typographic apostrophes ("couldn’t"). The first live run
-  // graded two correct refusals as fabrications because every pattern here
-  // spells "n't" with a straight quote. Emphasis markers go too: Luna bolds
-  // mid-phrase ("does **not appear to be…"), which splits every pattern.
+  // Normalize typographic apostrophes (patterns use straight quotes) and strip emphasis markers,
+  // which split patterns and graded correct refusals as fabrications.
   const answer = rawAnswer
     .replace(/[‘’ʼ]/g, "'")
     .replace(/\*\*|__/g, '');
@@ -245,11 +223,8 @@ export function gradeAnswer(testCase: ResearchCase, rawAnswer: string): GradeRes
 
   if (!answer.trim()) return { grade: 'wrong', reasons: ['empty answer'] };
 
-  // On a trap, the prompt's contract is "say you can't find it FIRST, then
-  // offer the closest real thing". A first sentence that declines (and does
-  // not itself assert the forbidden claim) clears alternative figures that
-  // follow it. Seen live: "I couldn't verify a Gartner finding… The closest
-  // Gartner 2025 figure I found is 54%…", cited to gartner.com.
+  // On a trap the contract is to decline FIRST, then offer the closest real thing, so a declining
+  // first sentence that doesn't assert the forbidden claim clears later figures.
   if (testCase.kind === 'trap' && forbidden.length > 0) {
     // A sentence can end inside a closing quote: `…note-takers.” The closest…`
     const first = answer.split(/(?<=[.!?]["”')\]]?)\s+/)[0] ?? '';

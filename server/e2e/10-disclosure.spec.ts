@@ -44,12 +44,9 @@ async function setFilterBar(on: boolean): Promise<void> {
   if (!res.ok) throw new Error(`POST /settings ${res.status}`);
 }
 
-// Catches: the middle column's progressive disclosure (2026-10-07). Finished
-// cards fold to one-line rows with the newest open; a suggestion never folds;
-// a card opened by hand stays open; an update to a folded card marks it; the
-// Quiet / Glance / Full dial and Ctrl+Opt+0; the Outline opening a folded
-// card; Quick Actions' More menu painting (gotcha #27); and the filter bar,
-// off by default and turned on in Settings.
+// Catches the middle column's progressive disclosure: folding rows (suggestions never fold,
+// hand-opened stays open), update marks, the Quiet / Glance / Full dial and Ctrl+Opt+0,
+// Outline opening, the More menu painting (gotcha #27), and the filter bar (off by default).
 test('live cards fold to rows, the dial hides and shows them, and the optional filter bar narrows them', async ({ page }) => {
   const watch = watchPage(page);
   await page.addInitScript(wrapSocket);
@@ -61,10 +58,9 @@ test('live cards fold to rows, the dial hides and shows them, and the optional f
   await new Promise<void>((done, fail) => { app.once('open', () => done()); app.once('error', fail); });
 
   try {
-    // The meeting before this one (09) must have finished ending, or its
-    // post-meeting cards land in this one. A page opened while the server's
-    // last meeting is over follows it to replay, so start first, then open.
-    // The server sends its state on connect, then each change.
+    // The previous meeting (09) must have finished ending, or its post-meeting cards land here. A
+    // page opened after the server's last meeting follows it to replay, so start first, then open.
+    // State is sent on connect, then on change.
     await expect.poll(() => states[states.length - 1] ?? 'none', { timeout: 15_000 }).not.toMatch(/^(none|ending)$/);
     const activeSession = async () => (await (await fetch(`${run.base}/health`)).json()).session ?? null;
     app.send(JSON.stringify({ type: 'session.start', title: LIVE_TITLE, agenda: 'Pricing\nNext steps', attendees: 'Dana' }));

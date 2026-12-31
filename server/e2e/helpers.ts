@@ -51,11 +51,9 @@ export async function dragSelect(page: Page, target: Locator, fraction = 0.6): P
 }
 
 /**
- * How much of a popover actually painted: the share of pixels that change
- * between the popover hidden and shown, over its whole box and over each of
- * its rows (`rowSelector`, visible ones only). A popover that lays out and
- * hit-tests but never paints (gotcha #27) scores 0; one clipped to its
- * parent paints some rows and not others.
+ * Share of pixels that change between popover hidden and shown, for its box and each visible
+ * `rowSelector` row.
+ * Never painted (gotcha #27) scores 0; clipped paints only some rows.
  */
 export async function paintedShares(page: Page, popover: Locator, rowSelector: string): Promise<{ box: number; rows: number[] }> {
   const box = await popover.boundingBox();

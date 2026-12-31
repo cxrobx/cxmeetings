@@ -127,10 +127,8 @@ export class DebugHandler {
   }
 
   /**
-   * Reset counters that are per-session. Called on session.start so `/debug`
-   * shows only the current run, not the cumulative since process start.
-   * Intentionally keeps process-lifetime state (audioStartTime, deviceChanges,
-   * prewarmDurationMs) — those describe the server, not the session.
+   * Resets per-session counters on session.start; process-lifetime state (audioStartTime,
+   * deviceChanges, prewarmDurationMs) is kept on purpose.
    */
   resetSessionMetrics(): void {
     this.totalTranscriptWords = 0;

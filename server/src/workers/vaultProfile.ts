@@ -3,24 +3,13 @@ import { join } from 'node:path';
 import { homedir } from 'node:os';
 
 /**
- * The vault profile: the parts of note naming that are true of one person's
- * vault only — who "me" is, and which words earn which category code. None of
- * it is in the code. It is read from ~/.meeting-copilot/vault-profile.json
- * (COPILOT_SETTINGS_DIR moves it, as it does settings.json), and a missing or
- * malformed file means an empty profile: notes carry no category and only
- * "me"/"self" are dropped from the attendees.
- *
- *   {
- *     "selfNames": ["alex", "alex doe"],
- *     "categoryByContent": [{ "code": "BD", "keywords": ["business development", "biz dev"] }],
- *     "recorderDir": "/Users/alex/Documents/Recordings"
- *   }
- *
- * `categoryByContent` is matched whole-token over title + attendees, first hit
- * wins, so specific codes go first. It is a separate file, not a field of
- * settings.json, because a settings save rewrites that file from its known
- * fields only. `recorderDir` is the companion recorder's output folder when it
- * isn't that app's default (./vault-note.ts).
+ * Parts of note naming true of one person's vault only, read from
+ * ~/.meeting-copilot/vault-profile.json (COPILOT_SETTINGS_DIR moves it); missing or malformed
+ * means an empty profile.
+ *   {"selfNames": ["alex", "alex doe"], "categoryByContent": [{ "code": "BD", "keywords":
+ *   ["business development", "biz dev"] }], "recorderDir": "/Users/alex/Documents/Recordings"}
+ * `categoryByContent` is whole-token over title + attendees, first hit wins, so specific codes go
+ * first. It is not in settings.json because a settings save drops unknown fields.
  */
 export interface VaultProfile {
   selfNames: Set<string>;

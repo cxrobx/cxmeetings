@@ -13,12 +13,9 @@ import {
 import { PENDING_NOTE } from '../workers/deep-follow-up.js';
 
 /**
- * A card as a page someone outside the meeting can open. A markdown card goes
- * to an agent that rewrites it as the body of an HTML Artifact Kit page (the
- * look Chris's Onyx artifacts wear); the server supplies the kit's shell, so
- * the agent only ever writes content. A mockup is already a page and goes up
- * as it is. Whatever the agent returns is checked, and anything unusable falls
- * back to the plain reader page, so publishing never dead-ends on the agent.
+ * A card as a page an outsider can open: an agent rewrites markdown as the body only of an HTML
+ * Artifact Kit page (the server supplies the shell); a mockup goes up as is.
+ * Unusable agent output falls back to the plain reader page, so publishing never dead-ends.
  */
 
 export type RunAgent = (prompt: string, system: string, signal: AbortSignal) => Promise<string>;

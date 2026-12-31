@@ -9,13 +9,10 @@
 import { getVaultProfile } from './vaultProfile.js';
 
 /*
- * Meeting Copilot writes to the vault's `Meetings/` catch-all, a folder with no
- * code of its own, so the category is whatever the CONTENT earns: whole-token
- * match over title + attendees, first hit wins. No hit → NO prefix; there is
- * deliberately no default code, because a default stamps itself on everything
- * that matched nothing. The codes and the words that earn them, and the user's
- * own names, are one person's vault, so they come from the vault profile
- * (./vaultProfile.ts), never from this file.
+ * The vault's `Meetings/` category comes from the CONTENT: whole-token match over title and
+ * attendees, first hit wins, no hit means NO prefix (a default would stamp everything unmatched).
+ * Codes, words and the user's own names come from the vault profile (./vaultProfile.ts), never
+ * from this file.
  */
 
 /** Target ceiling for the whole basename, `.md` included. */
@@ -56,11 +53,8 @@ const TOPIC_ALIASES: Record<string, string> = {
 };
 
 /**
- * `MM.DD.YY` in LOCAL time.
- *
- * NEVER use `toISOString()` here. It renders UTC, so any meeting after
- * ~20:00 ET is stamped with the next day's date — the bug that put
- * `2026-04-29-globex-sync` on a call that happened on the 28th.
+ * `MM.DD.YY` in LOCAL time. NEVER use `toISOString()` here: it renders UTC, so a meeting after
+ * ~20:00 ET gets the next day's date.
  */
 export function formatMeetingDate(startedAt?: number | string | Date | null): string {
   const date =
@@ -184,11 +178,9 @@ export function buildMeetingFilename(opts: {
   const middle = (people.length ? peopleSlot(people) : topic) || 'Meeting';
   const build = (mid: string) => `${[category, mid, datestr].filter(Boolean).join(' ')}.md`;
 
-  // The compression ladder: `et al` → drop the second attendee → the topic →
-  // truncate. The literal `Meeting` is NOT a rung: it always fits, so when it
-  // sat ahead of truncation every topic over budget became the word "Meeting"
-  // (two one-off calls were filed as `<CODE> Meeting <date>.md`). It is only
-  // for a middle that is genuinely empty.
+  // Compression ladder: `et al`, drop the second attendee, the topic, truncate. The literal
+  // `Meeting` is NOT a rung: it always fits, so ahead of truncation it swallowed long topics. It
+  // is only for a genuinely empty middle.
   const candidates = [middle];
   if (people.length === 2) candidates.push(`${people[0]} et al`, people[0]);
   if (topic) candidates.push(topic);

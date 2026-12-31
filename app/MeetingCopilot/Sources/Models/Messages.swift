@@ -8,11 +8,10 @@ enum ClientMessage: Encodable {
     /// Pause / Resume the live meeting (server/src/session/pause.ts).
     case sessionPause
     case sessionResume
-    // Audio chunk with capture metadata. Server measures true e2e latency as
-    // (now on receive of transcript broadcast) - captureEndedAt. `sequence`
-    // is per-source so out-of-order delivery is detectable. `isContinuation`
-    // tells the server's dedup whether this chunk shares audio with the
-    // previous one (true for overlap carry, false for pause-triggered VAD).
+    // The server measures e2e latency from captureEndedAt. `sequence` is per-source to detect
+    // out-of-order delivery;
+    // `isContinuation` (true for overlap carry) tells dedup the chunk shares audio with the
+    // previous one.
     case audioChunk(
         data: String,
         source: String, // "mic"|"meeting"
@@ -23,10 +22,8 @@ enum ClientMessage: Encodable {
         sequence: Int,
         isContinuation: Bool
     )
-    // Signals session-stop flush — tells the server to await any in-flight
-    // chunks (transcription.flushPending) before finalizing the session.
-    // Wire type is "audio.flush" (dot, matching the Phase -1e server stub)
-    // even though most outbound messages use underscore ("audio_chunk").
+    // Session-stop flush: the server awaits in-flight chunks (transcription.flushPending). Wire
+    // type is "audio.flush" (dot), unlike most underscore messages.
     case audioFlush
     case actionApprove(actionId: String)
     case actionLater(actionId: String)
@@ -275,11 +272,8 @@ struct ChatReply: Decodable, Equatable {
     }
 }
 
-/// The menu bar's Ask: its question, and the one chat answer that belongs to
-/// it. The server sends a question and its answer's first, "streaming" copy
-/// back to back (chat/service.ts `send`), so the answer right after the echo
-/// of our question is ours. Any other one (an earlier question still
-/// finishing, the previous meeting's) is not, and is ignored.
+/// The server sends a question and its answer's first "streaming" copy back to back
+/// (chat/service.ts `send`), so only the answer right after our echo is ours.
 struct MenubarChat: Equatable {
     private(set) var question: String?
     private(set) var answer: ChatReply?

@@ -1,25 +1,11 @@
 #!/bin/bash
-# Prove a built app can still capture: launch it in its --capture-selftest mode,
-# which starts the mic and the meeting track for a few seconds and reports how
-# many buffers each delivered. No server, no session, nothing stored.
-#
-#   scripts/capture-selftest.sh                         # dist/Meeting Copilot.app
-#   scripts/capture-selftest.sh path/to/App.app [--seconds N]
-#
-# It goes through LaunchServices (open -n), so it runs under the app's own
-# signature, hardened runtime, entitlements and privacy grants, exactly as a
-# meeting would. That is what it guards: a signing or entitlement change
-# (T230's hardened runtime, a lost audio-input entitlement, a library the
-# runtime refuses to load) that leaves a meeting with a dead track. ship.sh
-# runs it before install and again on the installed copy.
-#
-# It requires the mic to be authorized and to deliver non-zero samples (a live
-# mic's noise floor is never exact zero, gotcha #28) and the meeting track to
-# carry sound. A process tap delivers nothing at all while no process makes
-# sound, so the script plays a 7 kHz tone at -50 dBFS meanwhile: inaudible in
-# practice, below the 8 kHz the 16 kHz track keeps, and non-zero on the tap.
-# The app waits up to --seconds (default 20) for both and stops as soon as
-# they arrive.
+# Prove a built app can still capture (no server, nothing stored): scripts/capture-selftest.sh
+# [path/to/App.app [--seconds N]]
+# Launched via LaunchServices (open -n) so it runs under the app's own signature, hardened
+# runtime, entitlements and grants; ship.sh runs it before and after install.
+# Requires authorized mic with non-zero samples (gotcha #28) and sound on the meeting track. A tap
+# delivers nothing while silent, so it plays a 7 kHz tone at -50 dBFS; waits up to --seconds
+# (default 20).
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"

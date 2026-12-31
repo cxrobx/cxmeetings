@@ -37,14 +37,10 @@ import {
 import { readChat, writeChat, type ChatMessage, type ChatOrigin } from './store.js';
 
 /**
- * The meeting chat: a thread per session, answered with the whole meeting as
- * context. The user's message is the approval (invariant 3), as with
- * Quick Actions and highlight-to-ask.
- *
- * Turns in one session run in order, so each answer sees the ones before it.
- * Every change goes out as a ChatEvent: the server broadcasts it over the
- * WebSocket (the app, a live dashboard) and the POST that asked streams its
- * own turn back, which is how a replay dashboard (no socket) gets it.
+ * Meeting chat, a thread per session with the whole meeting as context; the user's message is the
+ * approval (invariant 3).
+ * Turns run in order. Each change goes out as a ChatEvent over WebSocket, and the asking POST
+ * streams its own turn (how a replay dashboard gets it).
  */
 
 export type ChatEvent =
@@ -552,10 +548,10 @@ export function readStoredMeeting(dbPath: string): StoredMeeting {
 }
 
 /**
- * gpt-6.2-sol on the fast tier with web search (metered, like fast research), and the
- * subscription CLI when the API is off, or fails before its first word (the
- * budget ceiling, a network error). A failure mid-answer is reported, not
- * retried: half an answer followed by a different whole one reads worse.
+ * gpt-6.2-sol fast tier with web search, falling back to the subscription CLI when the API is off
+ * or fails before its first word.
+ * A mid-answer failure is reported, not retried: half an answer then a different whole one reads
+ * worse.
  */
 export function defaultChatAnswerer(log: (message: string) => void = () => {}): ChatAnswerer {
   return async (req) => {

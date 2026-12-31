@@ -1,25 +1,11 @@
 /**
- * Transcript self-healing (sentence stitching).
- *
- * Problem: whisper transcribes short fixed chunks independently, so the live
- * transcript is a stream of cut-off fragments — "The", "And so.", "Maybe it's
- * like an email tracking situation where…". Each is its own line in the UI and
- * its own row in SQLite, which reads choppy and pollutes summaries/triage.
- *
- * Solution: a deterministic, real-time stitcher (sibling to dedup.ts) applied
- * right AFTER dedup and BEFORE persist/broadcast. It maintains one OPEN segment
- * per source with a stable id and appends incoming fragments to it until the
- * sentence closes — at which point ONE cohesive segment is persisted + fed to
- * intelligence + appended to the shared JSONL.
- *
- * Emit model: the stitcher emits a single `segment` event:
- *   { segment, final: false }  → open segment grew/started (broadcast only)
- *   { segment, final: true }   → segment closed (broadcast + persist downstream)
- * The open segment keeps a STABLE id across grows, so the UI replaces the line
- * in place (replace:true) instead of inserting a new one each time.
- *
- * Close (flush) triggers: terminal punctuation reached, speaker/source switch,
- * a max-hold silence timeout, or flushAll() at session.stop.
+ * Real-time sentence stitcher for whisper's cut-off chunks, applied AFTER dedup and BEFORE
+ * persist/broadcast, with one OPEN segment per source.
+ * Emits `segment`: { segment, final: false } when it grows (broadcast only), { segment, final:
+ * true } when it closes (broadcast and persist). The id stays STABLE so the UI replaces the line
+ * (replace:true).
+ * Closes on terminal punctuation, speaker/source switch, max-hold silence, or flushAll() at
+ * session.stop.
  */
 
 import { EventEmitter } from 'node:events';

@@ -1,9 +1,7 @@
 import AppKit
 
-/// Evidence snapshots onto the pasteboard, for pasting into a call's chat
-/// (the dashboard's "Copy image"; server/src/present/evidence.ts). AppKit does
-/// the copy because WKWebView's clipboard API loses the click's user
-/// activation across the fetch the image needs.
+/// AppKit copies the evidence image because WKWebView's clipboard API loses the click's user
+/// activation across the fetch (server/src/present/evidence.ts).
 enum EvidenceClipboard {
     /// Writes the image and returns whether it landed. Data that is not an
     /// image leaves the pasteboard as it was.

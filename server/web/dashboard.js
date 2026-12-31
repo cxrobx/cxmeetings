@@ -87,11 +87,9 @@
   // { prepId, brief } for a staged prep, { brief, sources } for the Prep button's.
   var pendingPrep = null;
 
-  // Coach: pulse, questions, answer card
-  // Progressive disclosure. The coach head is one line: the latest pulse
-  // (dot + one-line read) and the three questions. The answer card under it
-  // appears only when someone asked, a read escalates, or it is a close-out.
-  // Everything else is one click away in Earlier.
+  // Coach progressive disclosure: the head is one line (latest pulse and three questions). The
+  // answer card appears only when someone asked, a read escalates or it is a close-out; the rest
+  // is in Earlier.
   var pulseSlot = document.getElementById('pulseSlot');
   var coachHeadEl = document.getElementById('coachHead');
   var latestPulse = null;
@@ -391,10 +389,8 @@
   var sessionId = null;
   var sessionTitle = '';
   var sessionStartTime = null;
-  // Progress text + safety watchdog for the 'ending' state. The server runs
-  // post-meeting workers (summary + self-review) before broadcasting 'archived';
-  // if that terminal event never arrives (server error, dropped socket), the
-  // watchdog flips the UI to 'archived' so it can never strand on "Ending…".
+  // The server runs post-meeting workers before broadcasting 'archived'; if that never arrives, a
+  // watchdog flips the UI so it can't strand on "Ending…".
   var endingMessage = '';
   var endingWatchdog = null;
   // > the server's 240s worker grace window (END_GRACE_MS) so this only fires on
@@ -675,10 +671,8 @@
     });
   };
 
-  // One click: the server gathers the user's email / past sessions / vault
-  // notes about these attendees, then an agent researches them on the web and
-  // drafts a brief + agenda. With nothing but notes to go on, this is just the
-  // notes extraction above.
+  // One click: the server gathers email / past sessions / vault notes about the attendees, then an
+  // agent researches them on the web and drafts a brief and agenda.
   window.prepMeeting = function() {
     var notes = currentTextareaValue();
     var title = ((document.getElementById('startTitle') || {}).value || '').trim();
@@ -1056,10 +1050,8 @@
   function renderMarkdown(text) {
     if (typeof marked === 'undefined') return '<pre>' + escapeHtml(text) + '</pre>';
     var html = marked.parse(text);
-    // Sanitize before this HTML hits any innerHTML sink (streaming worker output,
-    // ask/summarize panel, review). Modern marked passes raw HTML through, and
-    // streamed research/analysis can echo web-derived markup — strip scripts and
-    // event handlers so a hostile page can't run JS in the localhost dashboard.
+    // Sanitize before any innerHTML sink: modern marked passes raw HTML through and streamed
+    // research can echo web markup, so a hostile page must not run JS in the localhost dashboard.
     if (typeof DOMPurify !== 'undefined') return DOMPurify.sanitize(html);
     return html;
   }
@@ -1070,10 +1062,8 @@
     }
   }
 
-  // Live markdown rendering for streaming worker output. Raw markdown accumulates
-  // on each .streaming-text element (el._md); we re-render to formatted HTML at
-  // most once per animation frame (coalescing token deltas), following the stream
-  // to the bottom unless the user has scrolled up to read.
+  // Streaming markdown accumulates in el._md and is re-rendered at most once per animation frame,
+  // following the stream unless the user has scrolled up.
   var streamPending = new Set();
   var streamRenderScheduled = false;
   function scheduleStreamRender() {
@@ -1130,13 +1120,10 @@
     if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
   }
 
-  // Post-meeting hand-off
-  // When a meeting ends, open its saved record (summary + self-review, read from
-  // the session's own DB) instead of leaving the live view up. The live view can
-  // be empty: if the socket drops during wrap-up the finished cards are never
-  // delivered, and /present/actions has no live session to read them from.
-  // Once per session: "← Back" returns to /present, which the server still
-  // reports as archived — that has to land on a fresh setup form, not bounce.
+  // When a meeting ends, open its saved record from the session DB: the live view can be empty if
+  // the socket dropped during wrap-up.
+  // Once per session, since "← Back" returns to /present, still reported as archived, and must
+  // land on a fresh setup form.
   var ENDED_KEY = 'mc-ended-shown';
   var openingReview = false;
   function endedSummaryShown(id) {
@@ -1152,11 +1139,8 @@
     return true;
   }
 
-  // Ending watchdog
-  // Safety net so the UI can never strand on "Ending…". If the server's terminal
-  // 'archived' broadcast never arrives within ENDING_WATCHDOG_MS, force the
-  // archived view locally. Worker results still stream in via action.status, and
-  // any later reconnect re-syncs the real state from the server.
+  // If the server's terminal 'archived' broadcast never arrives within ENDING_WATCHDOG_MS, force
+  // the archived view so the UI can't strand on "Ending…". A later reconnect re-syncs.
   function armEndingWatchdog() {
     disarmEndingWatchdog();
     endingWatchdog = setTimeout(function() {
@@ -1213,11 +1197,9 @@
     intelStatusEl.title = INTEL_PHASE_TEXT[phase];
   }
 
-  // Intelligence error badge
-  // Realtime failures (triage/suggest/agenda/coach/factcheck/compression)
-  // used to vanish into server.log; now they count into a small ⚠ badge next
-  // to the status row. A degraded message means the AI has stopped (only
-  // the budget lockout sends it) and pins the badge until the session changes.
+  // Realtime failures count into a small ⚠ badge instead of only server.log. A degraded message
+  // means the AI has stopped (only the budget lockout sends it) and pins the badge until the
+  // session changes.
   var intelErrors = [];
   var intelDegraded = false;
   var intelDegradedMessage = '';
@@ -1419,10 +1401,8 @@
     dot.classList.add('flash');
   }
 
-  // Standing goals (from recent self-reviews)
-  // What the post-meeting reviews keep repeating, pre-filled into the private
-  // goals the coach reads. Only while the box is empty and untouched, so it
-  // never overwrites the user's own words; fetched once per page.
+  // Pre-fills the private goals with what recent reviews keep repeating, only while the box is
+  // empty and untouched so the user's words are never overwritten.
   var standingGoalsCache = null;
   var goalsTouched = false;
 
@@ -1449,10 +1429,8 @@
       .catch(function() { /* the form works without it */ });
   }
 
-  // ─── Upcoming-Meeting Auto-fill (cxmail invites) ──────────
-  // GET /calendar/upcoming reads cxmail's local invite DB. One click
-  // prefills the start form from the event; the invite description goes
-  // through the normal agenda-extract path (CLI/subscription, click-only).
+  // GET /calendar/upcoming reads cxmail's local invite DB; one click prefills the start form. The
+  // invite description goes through the normal agenda-extract path (subscription, click-only).
   var upcomingMeetings = [];
   var appliedMeetingUid = null;
 
@@ -1742,11 +1720,9 @@
   });
   setInterval(function() { refreshStagedPreps(true); }, 30000);
 
-  // Menu bar commands
-  // The native menu bar popover drives the dashboard through this one entry
-  // point (SessionManager.runDashboardCommand). start / invite / history need
-  // the idle start form, which a past-session view doesn't have, so from
-  // there they reload the live dashboard and finish after the reload (#mb=).
+  // The native menu bar popover drives the dashboard only through this entry point
+  // (SessionManager.runDashboardCommand). start / invite / history need the idle start form, so
+  // from a past-session view they reload the live dashboard and finish after it (#mb=).
   function whenStartForm(then) {
     var tries = 0;
     (function poll() {
@@ -1823,10 +1799,8 @@
     window.__copilotMenubar(cmd, arg);
   })();
 
-  // What the user has typed into the start form, across a rebuild.
-  // showIdleState rebuilds the whole form on every idle updateUI (a WS
-  // reconnect, a settings save), and Title, Attendees, Goals, the agenda box
-  // and consent live only in the DOM, so a reconnect mid-typing wiped them.
+  // showIdleState rebuilds the form on every idle updateUI (WS reconnect, settings save) and typed
+  // values live only in the DOM, so capture them across the rebuild.
   function captureIdleForm() {
     if (!document.getElementById('startTitle')) return null;
     function val(id) { var el = document.getElementById(id); return el ? el.value : ''; }
@@ -1943,10 +1917,8 @@
     refreshStagedPreps(true);
   }
 
-  // Workers only: things to make. Research is the one used mid-sentence, so it
-  // stays a button; the rest wait in More. The coach's questions, the wrap-up
-  // check, the self-review and the coach / fact-check switches live in the
-  // coach head.
+  // Workers only (things to make). The coach's questions, wrap-up check, self-review and coach /
+  // fact-check switches live in the coach head.
   function showQuickActions() {
     qaCloseMenu();
     quickActionsSlot.innerHTML = '<div class="quick-actions qa-compact">' +
@@ -1999,10 +1971,8 @@
   // smooth scroll would otherwise shut the menu as it opens.
   window.addEventListener('resize', qaCloseMenu);
 
-  // Focus level + card rows (progressive disclosure)
-  // Three levels for the middle column; see the CSS block of the same name.
-  // A finished card shows as a one-line row; the newest one is open until a
-  // newer one arrives, and a card opened or closed by hand stays that way.
+  // Three focus levels for the middle column (see the CSS block). A finished card is a one-line
+  // row; the newest stays open until a newer one, and a card toggled by hand stays that way.
   var DISC_LEVELS = ['quiet', 'glance', 'full'];
   var DISC_LEVEL_LABELS = { quiet: 'Quiet', glance: 'Glance', full: 'Full' };
   var DISC_LEVEL_TITLES = {
@@ -2300,21 +2270,17 @@
     sessionTimerEl.textContent = '';
     clearAgenda();
     clearEvidence();
-    // A new meeting gets a blank form: drop the old one before updateUI, so
-    // showIdleState has nothing to carry over (consent is per session). The
-    // agenda draft is JS state that outlived every form until now, so the last
-    // meeting's agenda came back in the next one. Only here, never on the
-    // server's session.state idle, which also arrives on every reconnect.
+    // A new meeting gets a blank form: drop the old one before updateUI (consent is per session,
+    // and the agenda draft would come back). Only here, never on the server's session.state idle,
+    // which also arrives on every reconnect.
     idleOverlay.innerHTML = '';
     agendaState = { kind: 'raw' };
     agendaRawSnapshot = '';
     updateUI();
   };
 
-  // When running inside the Meeting Copilot app, WKWebView injects
-  // window.__copilotNativeBridge so session start/stop routes through the
-  // Swift SessionManager (which wires up audio capture). Outside the app
-  // (plain browser for debugging), we fall back to direct WebSocket messages.
+  // Inside the app, WKWebView injects window.__copilotNativeBridge so start/stop goes through the
+  // Swift SessionManager (audio capture). A plain browser falls back to direct WebSocket messages.
   function hasNativeBridge() {
     return typeof window.__copilotNativeBridge !== 'undefined';
   }
@@ -2362,10 +2328,8 @@
   // The page only says "Ending…" once the stop has really gone out; until then
   // the meeting is still recording and the button must say so.
   function enterEnding() {
-    // Optimistic UI: the server may take a minute or two to finish stopping
-    // (auto-summary, self-review, etc.) before it broadcasts
-    // session.state=archived. Flip to "ending" as soon as the stop is
-    // confirmed; the authoritative broadcast settles the final state.
+    // Optimistic 'ending': stopping can take a minute or two before the server broadcasts
+    // archived, which settles the final state.
     sessionState = 'ending';
     endingMessage = 'Wrapping up — generating summary & self-review…';
     // Arm the safety watchdog immediately on the optimistic flip — even if the
@@ -2728,11 +2692,8 @@
     showToast((ACTION_LABELS[type] || type) + ' queued');
   };
 
-  // Optimistic card feedback
-  // Approve/Cancel disable the card's buttons and show a busy label until the
-  // server echoes an action.status for that id. If no echo arrives (server
-  // silently dropped it, or the socket died right after send), revert and say
-  // so — never leave the user believing a click worked when it didn't.
+  // Approve/Cancel show busy until the server echoes action.status; with no echo, revert and say
+  // so, so a click that failed is never believed to have worked.
   var OPTIMISTIC_REVERT_MS = 6000;
   var optimisticCards = new Map(); // actionId -> { timer }
 
@@ -2851,10 +2812,8 @@
     btn.classList.add('active');
   };
 
-  // A card as its own page (GET /present/action/:id/view). Inside the app the
-  // navigation policy hands a same-server path outside /present to the default
-  // browser, so this opens a real tab that can go on a screen share. It
-  // replaced a blob: URL, which the app's policy blocks.
+  // Opens the card as its own page; inside the app a same-server path outside /present goes to the
+  // default browser, for screen sharing. Not a blob: URL, which the app's policy blocks.
   function mcExpandUrl(id) {
     return '/present/action/' + encodeURIComponent(id) + '/view' +
       (replaySessionId ? '?session=' + encodeURIComponent(replaySessionId) : '');
@@ -2871,14 +2830,9 @@
     mcExpandOpen(btn.getAttribute('data-mc-expand'));
   });
 
-  // ─── Evidence tabs (a staged prep's live pages + snapshots) ──
-  // present/evidence.ts. A staged prep can carry tabs; when its session starts
-  // the server sends evidence.tabs and opens the live ones in the default
-  // browser (where the logins are). Here they are tabs in Onyx's design atop
-  // the main column: "Meeting" is the column as it always was, and each other
-  // tab shows one piece of evidence in its place, inside the app, with Copy
-  // image / Copy link for the call chat. ↗ Browser tab is the card ↗ path
-  // (/present/evidence/:i/view), for a screen share.
+  // Evidence tabs (present/evidence.ts): on session start the server sends evidence.tabs and opens
+  // the live ones in the default browser. Here each tab shows one piece of evidence in place of
+  // the Meeting column, with Copy image / Copy link; ↗ Browser tab is for screen sharing.
   var evTabs = [];
   var evSessionId = null;
   var evActive = 'meeting'; // or a tab's index
@@ -2986,20 +2940,11 @@
     evFitTabs();
   }
 
-  // Hovering a truncated pill widens it at once to fit its title (max 360px)
-  // while the other evidence pills shrink (to their 88px floor) inside the
-  // strip's held width, then rolls whatever is still cut off into view and
-  // back. Leaving collapses it more slowly than it grew.
-  //
-  // Why it is shaped this way (2026-09-24): a centred strip that grew slid
-  // the hovered pill from under the pointer and re-triggered it, so its
-  // width is held while the pointer is on it, and after the pointer leaves
-  // until the collapse is done, so the neighbours grow back smoothly rather
-  // than snapping. Only real pointer movement picks the pill (evStripMove):
-  // pills that slide under a still pointer never start a resize of their
-  // own, which is what let this drop the dwell delay without a sweep
-  // cascading. A widened pill stays until the pointer moves onto another,
-  // and the two swap in one step.
+  // Hovering a truncated pill widens it to fit (max 360px) while the others shrink inside the
+  // strip's held width, so the pill doesn't slide from under the pointer and re-trigger.
+  // Width is held until the collapse ends. Only real pointer movement picks the pill
+  // (evStripMove), which allows no dwell delay without a cascading sweep; a widened pill stays
+  // until another is hovered.
   var EV_TAB_MAX = 360;
   var EV_TAB_MIN = 88;
   var EV_TAB_BASE = 180;
@@ -3285,11 +3230,9 @@
     setTimeout(function() { URL.revokeObjectURL(url); }, 1000);
   };
 
-  // ─── Publish a card as a public link ──────────────────────
-  // Two clicks: "Publish link" turns into "Publish publicly?", and the second
-  // click is the approval (no confirm(), which the app's web view may not
-  // show). Progress arrives as WS publish.state; the finished link is copied
-  // and stays on the card, re-read from GET /present/published on load.
+  // Publishing takes two clicks, the second being the approval (no confirm(), which the app's web
+  // view may not show). Progress arrives as WS publish.state; the link is re-read from GET
+  // /present/published on load.
   var mcPub = {}; // actionId -> { phase, url, error, confirm }
   var mcPubConfirmTimer = null;
 
@@ -3460,10 +3403,8 @@
     mcPubStart(id);
   });
 
-  // ─── Highlight-to-Ask (transcript selection) ──────────────
-  // Highlight transcript text → right-click → Fact check / Explain / Custom
-  // prompt. Opens a floating panel anchored to the selection that streams
-  // the answer from POST /present/ask. Same interaction as ask-widget.
+  // Highlight-to-Ask: select transcript text, right-click, and the answer streams from POST
+  // /present/ask into a panel anchored to the selection.
   var askSel = null;
   var askAbort = null;
   var askMenuEl, askMenuInputRow, askMenuInput;
@@ -3722,10 +3663,8 @@
     });
   }
 
-  // Card right-click menu (Summarize / Custom / Mockup)
-  // Mirrors the ask widget: right-click a result card with no text selected to
-  // act on the WHOLE card. Highlighting text inside a card instead opens the
-  // same ask menu the transcript uses (handled in the resultsEl listener below).
+  // Right-clicking a card with no selection acts on the WHOLE card; with text selected it opens
+  // the transcript's ask menu (resultsEl listener below).
   function buildCardMenu() {
     cardMenuEl = document.createElement('div');
     cardMenuEl.className = 'askmenu';
@@ -3846,10 +3785,9 @@
     }
   }
 
-  // Reuse the transcript ask panel for card Summarize/Custom (streamed answer).
-  // Selection carries only a short headline (the card title) so the server's
-  // 1500-char selection clamp can't truncate it; the full card text rides in
-  // context (no duplication) where it's clamped at a roomier budget.
+  // Card Summarize/Custom reuses the transcript ask panel. The selection is only the card title so
+  // the server's 1500-char clamp can't truncate; the full text goes in context, which has a
+  // roomier budget.
   function startCardPanelAsk(mode, question) {
     if (!cardSel) return;
     var headline = (cardSel.title || cardSel.text || 'this card').slice(0, 300);
@@ -3898,11 +3836,8 @@
     return { text: text.slice(0, 1500), context: ctx, label: cardTitleEl ? (cardTitleEl.innerText || 'Card') : 'Card', rect: range.getBoundingClientRect() };
   }
 
-  // Selection mini-toolbar
-  // Highlight-to-ask used to be reachable ONLY via right-click — zero
-  // affordance. A floating toolbar now appears over any text selection in
-  // the transcript or result cards, offering the same startAsk actions.
-  // The right-click menus still work and take precedence when opened.
+  // Floating toolbar over any text selection in the transcript or cards, so highlight-to-ask isn't
+  // only discoverable by right-click; right-click menus take precedence.
   var selBarEl = null;
   var selBarInputRow = null;
   var selBarInput = null;
@@ -4075,14 +4010,10 @@
     else if (askPanelEl && askPanelEl.classList.contains('open')) closeAskPanel();
   });
 
-  // ─── Meeting chat (chat/service.ts) ───────────────────────
-  // A drawer with a thread per meeting and the whole meeting as its context.
-  // Anything on the page can be attached: a highlight (the selection toolbar,
-  // the right-click menus), a whole card, an evidence tab, the pulse. This
-  // page's own turns stream back over the POST, because a replay has no
-  // socket; the socket carries them too, and every turn asked elsewhere (the
-  // menu bar's Ask). Deltas are numbered, so one that arrives both ways
-  // lands once.
+  // Meeting chat (chat/service.ts): one thread per meeting with the meeting as context; anything
+  // on the page can be attached.
+  // This page's own turns stream over the POST (a replay has no socket) and also over the socket,
+  // so deltas are numbered to land once.
   var chatDrawerEl = document.getElementById('chatDrawer');
   var chatThreadEl = document.getElementById('chatThread');
   var chatChipsEl = document.getElementById('chatChips');
@@ -4736,11 +4667,8 @@
     };
   }
 
-  // Transcript
-  // Pausable auto-scroll
-  // Live mode is newest-first (pinned edge = top); replay is chronological
-  // (pinned edge = bottom). Scrolling away suspends the auto-scroll so the
-  // feed stops yanking mid-read; new segments count into a pill instead.
+  // Live mode is newest-first (pinned edge = top), replay chronological (pinned edge = bottom).
+  // Scrolling away suspends auto-scroll and counts new segments into a pill.
   var newSegPill = document.getElementById('newSegPill');
   var unseenSegments = 0;
 
@@ -4895,11 +4823,8 @@
     return el;
   }
 
-  // ─── Transcript DOM cap ────────────────────────────────────
-  // Long meetings accumulate thousands of rows; keep at most 400 in the DOM
-  // (data stays in segments[]). A "Show N older" button at the oldest edge
-  // re-renders everything on demand, and a text search does so automatically
-  // so search never silently misses trimmed rows.
+  // At most 400 transcript rows stay in the DOM (data stays in segments[]); "Show N older" or a
+  // text search re-renders all, so search never misses trimmed rows.
   var MAX_RENDERED_SEGMENTS = 400;
   var showAllSegments = false;
   var showOlderBtn = null;
@@ -4993,13 +4918,8 @@
     });
   };
 
-  // ─── Action Card Rendering ────────────────────────────────
-  // Render a result's artifacts as card-body inner HTML (no wrapper div).
-  // Handles markdown / code / text and, for mockups, an ASCII⇄HTML toggle
-  // (ASCII <pre><code> + a sandboxed HTML iframe) plus open/download. When
-  // both a 'code' (ASCII) and 'html' artifact are present they share one
-  // toggle; otherwise artifacts render as a stacked list. Generalizes to any
-  // worker that emits an 'html' artifact (e.g. CodeGen previews later).
+  // Card-body inner HTML for a result's artifacts (no wrapper div). A 'code' (ASCII) plus 'html'
+  // pair shares one toggle; otherwise artifacts stack. Works for any worker emitting 'html'.
   function renderArtifactsInner(action) {
     var arts = action.result.artifacts;
     var asciiArt = null, htmlArt = null;
@@ -5431,10 +5351,8 @@
 
   window.clearCoachHistory = function() { setCoachHistory([], false); };
 
-  // Theme
-  // data-theme on <html> drives every token; the pre-paint script in <head>
-  // has already applied the stored choice, so this only has to keep the
-  // button label in sync and write changes back.
+  // data-theme on <html> drives every token; the pre-paint <head> script applies the stored
+  // choice, so this only syncs the button label and writes changes back.
   function wearingVault() {
     return document.documentElement.classList.contains('vault-look');
   }
@@ -5536,14 +5454,8 @@
     if (!document.hidden) window.refreshVaultLook();
   });
 
-  // Stage View
-  // Full-screen presentation mode: agenda dots, a large teleprompter, and
-  // only the two things worth interrupting for (a suggestion, a coach line).
-  //
-  // It is a pure VIEW over state the dashboard already maintains — it never
-  // fetches, subscribes, or keeps its own copy of the transcript, so it
-  // cannot drift from the panel behind it. Every hook below is a one-liner
-  // called from the existing render path.
+  // Stage View is a pure VIEW over existing dashboard state: it never fetches, subscribes or
+  // copies the transcript, so it can't drift. Its hooks are called from the existing render path.
   var stageEl = document.getElementById('stageView');
   var stagePrompterEl = document.getElementById('stagePrompter');
   var stageFeedEl = document.getElementById('stageFeed');
@@ -5753,10 +5665,8 @@
     stageTrimFeed();
   }
 
-  // Trimming removes rows from the TOP, which would shift the page under
-  // someone reading the middle of it. While history is open the cap is left
-  // alone; returning to live re-renders from segments[] anyway, so nothing
-  // accumulates permanently.
+  // Trimming from the TOP would shift the page under a reader, so the cap is left alone while
+  // history is open; returning to live re-renders from segments[].
   function stageTrimFeed() {
     if (stageShowAll || stageMode === 'history') return;
     var rows = stageFeedEl.querySelectorAll('.stage-hist');
@@ -5810,10 +5720,8 @@
   function stageOnSegment(seg) {
     if (!stageActive) return;
     if (stageKeyFor(seg) === stageLiveKey) {
-      // Same open segment growing under a stable id — reveal the new words.
-      // Note there is deliberately no auto-scroll in history mode: the reader
-      // opened it to read, and yanking them to the bottom on every stitcher
-      // update would both fight them and trip the caught-up auto-return.
+      // Same open segment growing under a stable id. Deliberately no auto-scroll in history mode:
+      // yanking the reader would fight them and trip the caught-up auto-return.
       stagePaintWords(seg.text, true);
     } else {
       stageAppendSegment(seg);
@@ -6103,10 +6011,8 @@
     return pref;
   }
 
-  // Gear in the header → modal backed by GET/POST /settings. The server
-  // persists to ~/.meeting-copilot/settings.json and applies changes live
-  // (eval cadence, suggestion TTL, retention, monitor defaults, summary
-  // auto-save).
+  // Settings modal backed by GET/POST /settings; the server persists to
+  // ~/.meeting-copilot/settings.json and applies changes live.
   window.openSettings = function() {
     var existing = document.getElementById('settingsModal');
     if (existing) { existing.remove(); return; }
@@ -6211,10 +6117,8 @@
     });
   };
 
-  // Review a PAST (ended) meeting on demand — POSTs to /present/review, which
-  // runs the ReviewWorker on that session's stored transcript and returns the
-  // scorecard markdown. Rendered in a self-contained overlay (no alert/confirm —
-  // those are blocked in WKWebView).
+  // Review a past meeting via POST /present/review, shown in a self-contained overlay because
+  // alert/confirm are blocked in WKWebView.
   window.reviewSession = function(id, title) {
     var existing = document.getElementById('reviewModal');
     if (existing) existing.remove();
@@ -6644,10 +6548,8 @@
               pendingPrep = null;
             }
           } else if (msg.state === 'archived') {
-            // Session just ended — keep transcript visible so the user can
-            // review what was said. Only stop the running clock. Agenda
-            // tracking is live-only; clear the panel so stale coverage
-            // doesn't sit in the TOC after the meeting ends.
+            // Session ended: keep the transcript for review and only stop the clock. Agenda
+            // tracking is live-only, so clear its panel.
             stopTimer();
             clearAgenda();
             if (openEndedSummary(sessionId)) { sessionState = 'idle'; break; }

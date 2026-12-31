@@ -60,13 +60,10 @@ export interface FactFlag {
 }
 
 /**
- * Opt-in live fact-checker. Extracts checkable claims from the transcript on
- * a fixed cadence (cheap JSON call), then verifies the worthwhile ones —
- * with web search when OPENAI_API_KEY is set, model-knowledge-only via Haiku
- * otherwise. Only likely_incorrect / disputed verdicts are emitted as flags.
- *
- * Fully inert until start() — no timers, no API calls — so the per-meeting
- * cost is zero unless the user toggles it on.
+ * Opt-in live fact-checker: extracts checkable claims on a fixed cadence, verifies them (web
+ * search when OPENAI_API_KEY is set, else model knowledge via Haiku) and flags only
+ * likely_incorrect / disputed.
+ * Fully inert until start(), so it costs nothing unless the user toggles it on.
  */
 export class FactCheckMonitor extends EventEmitter {
   private timer: ReturnType<typeof setInterval> | null = null;

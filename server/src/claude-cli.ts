@@ -43,10 +43,8 @@ export async function claudeChat(
   }
 
   const maxTurns = options.allowedTools?.length ? '8' : '1';
-  // --strict-mcp-config: do NOT load the user's ~27 global MCP servers on every
-  // spawn. They add ~6s of CPU cold-start per call and cause the concurrency
-  // thrash that starved realtime suggestions (agenda latency blew up to ~45s).
-  // Auth/subscription is unaffected; built-in tools (WebSearch/Bash/…) still work.
+  //  -strict-mcp-config: don't load the user's global MCP servers per spawn; they add ~6s cold
+  // -start and starved realtime suggestions. Auth and built-in tools still work.
   const args = ['--print', '--output-format', 'json', '--strict-mcp-config', '--no-session-persistence', '--max-turns', maxTurns];
 
   if (options.systemPrompt) {
@@ -78,10 +76,9 @@ export async function claudeChat(
   const env = { ...process.env };
   delete env.CLAUDECODE;
   delete env.CLAUDE_PROJECT;
-  // Force OAuth/subscription billing: the `claude` CLI must NEVER see an API key.
-  // A live ANTHROPIC_API_KEY in its env makes the CLI bill the API console instead
-  // of the subscription — this silently cost ~19M tokens on 2026-06-17. Direct-API
-  // spend, if ever wanted, goes through the SDK paths (api/anthropic.ts), not here.
+  // The `claude` CLI must NEVER see an API key, or it bills the API console instead of the
+  // subscription (~19M tokens silently).
+  // Direct-API spend goes through the SDK paths (api/anthropic.ts).
   delete env.ANTHROPIC_API_KEY;
   delete env.ANTHROPIC_AUTH_TOKEN;
 
@@ -130,15 +127,8 @@ export async function claudeChat(
 }
 
 /**
- * Quick JSON call on the subscription: Haiku via the `claude` CLI. Used by
- * live triage only when the OpenAI path is off or has failed twice, and by
- * fact-check, which stays off paid APIs by design.
- *
- * Gemini used to go first here. The Gemini CLI stopped authenticating
- * (`IneligibleTierError`: Google ended the free individual tier for it), so
- * every call failed, fell through to Haiku, and after two failures the
- * circuit breaker pinned a "degraded" badge on the dashboard that could never
- * clear. Haiku was doing the work all along.
+ * Quick JSON call to Haiku via the `claude` CLI: used by live triage when OpenAI is off or failed
+ * twice, and by fact-check, which stays off paid APIs by design.
  */
 export async function claudeTriage(
   prompt: string,
@@ -153,15 +143,9 @@ export async function claudeTriage(
 }
 
 /**
- * Full suggestion/analysis call using a capable model. Streams under the hood
- * via `claude --output-format stream-json --include-partial-messages`, but
- * returns the final concatenated text so blocking callers see unchanged
- * behavior. Pass `options.onDelta` to receive token chunks as they arrive.
- *
- * Event envelope (per Claude Code headless docs):
+ * Streams under the hood but returns the final text; `options.onDelta` gets chunks.
  *   { type: "stream_event", event: { delta: { type: "text_delta", text: "..." } } }
- * Final authoritative text arrives in:
- *   { type: "result", subtype: "success", result: "...", is_error: false }
+ *   final: { type: "result", subtype: "success", result: "...", is_error: false }
  */
 export async function claudeSuggest(
   prompt: string,
@@ -177,10 +161,8 @@ export async function claudeSuggest(
     /** Tool-using calls default to 8 turns. */
     maxTurns?: number;
     /**
-     * Skip the warm session. A warm process keeps its earlier turns in context
-     * (it recycles every few turns), which is fine for small stateless calls
-     * and wrong for one whose prompt is most of a transcript: the next call
-     * would read the previous transcript too.
+     * Skip the warm session: it keeps earlier turns in context, so a transcript-sized prompt would
+     * be read along with the previous one.
      */
     cold?: boolean;
     /** How long a cold call may take. A long transcript needs more than the default. */
@@ -237,10 +219,9 @@ async function suggest(...[prompt, systemPrompt, signal, allowedTools, options]:
   const env = { ...process.env };
   delete env.CLAUDECODE;
   delete env.CLAUDE_PROJECT;
-  // Force OAuth/subscription billing: the `claude` CLI must NEVER see an API key.
-  // A live ANTHROPIC_API_KEY in its env makes the CLI bill the API console instead
-  // of the subscription — this silently cost ~19M tokens on 2026-06-17. Direct-API
-  // spend, if ever wanted, goes through the SDK paths (api/anthropic.ts), not here.
+  // The `claude` CLI must NEVER see an API key, or it bills the API console instead of the
+  // subscription (~19M tokens silently).
+  // Direct-API spend goes through the SDK paths (api/anthropic.ts).
   delete env.ANTHROPIC_API_KEY;
   delete env.ANTHROPIC_AUTH_TOKEN;
 

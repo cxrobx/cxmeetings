@@ -21,12 +21,8 @@ struct MenuBarActions {
 
 // MARK: - Menu Bar View
 
-/// The menu bar popover, in the shape of CXNotes' panel: a chrome header, a
-/// body and a labelled footer. Idle shows the record button, the next invite
-/// and recent sessions; a live meeting shows the recording card (timer, track
-/// levels, stop), the pulse, pending suggestions and an Ask box. It wears the
-/// dashboard's look — the Obsidian vault's palette while "Match vault
-/// appearance" is on (`MenuBarTheme`). Everything shown is real state.
+/// The menu bar popover, shaped like CXNotes' panel, wearing the dashboard's look (`MenuBarTheme`).
+/// Everything shown is real state.
 struct MenuBarView: View {
     let sessionManager: SessionManager
     let feed: MenuBarFeed
@@ -1316,11 +1312,9 @@ enum MBFormat {
 
 // MARK: - Window Observer
 
-/// Reports when the MenuBarExtra window opens and closes. SwiftUI's
-/// onAppear/onDisappear fire only once for a `.window`-style extra, so the
-/// feed would never refresh; the window's own occlusion and key notifications
-/// are reliable. Also sets the window's appearance to the theme's mode, so
-/// its material and native controls match.
+/// SwiftUI's onAppear/onDisappear fire only once for a `.window`-style MenuBarExtra, so use the
+/// window's occlusion and key notifications.
+/// Also sets the window appearance to the theme's mode.
 private struct PopoverWindowObserver: NSViewRepresentable {
     let dark: Bool
     let onVisibilityChange: (Bool) -> Void

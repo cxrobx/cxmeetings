@@ -15,10 +15,8 @@ describe('/present dashboard script', () => {
     expect(() => new Script(code)).not.toThrow();
   });
 
-  // Gotcha #27. The All tabs menu, drawn inside the sticky tab bar in the
-  // scrolling main column, hit-tested as open (clicks reached it) but never
-  // painted, so the button seemed dead (2026-09-24). A popover in that bar
-  // goes on <body>, fixed, placed from its button's rect.
+  // Gotcha #27: a menu inside the sticky tab bar hit-tested as open but never painted. Popovers in
+  // that bar go on <body>, fixed, placed from the button's rect.
   it('draws the evidence tabs menu on <body>, fixed, not inside the sticky bar', () => {
     expect(PRESENT_HTML).toMatch(/\.ev-menu \{[^}]*position: fixed;/);
     const open = /function evOpenMenu\(\) \{([\s\S]*?)\n  \}\n/.exec(PRESENT_HTML)?.[1] ?? '';

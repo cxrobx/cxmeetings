@@ -82,12 +82,8 @@ if (!duoHost && existsSync(USER_ENV_PATH)) {
   dotenv.config();
 }
 
-// Background-CLI marker
-// Every realtime AI call (triage/suggest/agenda/coach/factcheck) and every
-// worker spawns the `claude` CLI in headless --print mode.
-// Each spawn inherits this env var, which propagates to any hooks those CLIs
-// run (e.g. a user's global Stop hook that plays a sound). User hooks should
-// no-op when MEETING_COPILOT is set so a live meeting isn't a wall of dings.
+// Every `claude` CLI spawn inherits this env var, including its hooks: user hooks should no-op
+// when MEETING_COPILOT is set, so a live meeting isn't a wall of dings.
 process.env.MEETING_COPILOT = '1';
 
 // Shared Transcript Config
@@ -325,13 +321,10 @@ const pauseClock = new PauseClock();
 // stream's close would land on the new one's state.
 let pauseDrain: Promise<void> | null = null;
 
-// Post-stop lifecycle, tracked independently of sessionActive so a client that
-// (re)connects — or missed the single terminal broadcast — resolves to the
-// correct view instead of falling back to live/idle and stranding on "Ending…".
-//   'ending'   = stop received; post-meeting workers (summary/self-review) draining
-//   'archived' = fully stopped; review view
-//   null       = no ended session this run (idle or live)
-// Reset to null on session.start.
+// Post-stop state, tracked apart from sessionActive so a reconnecting client doesn't strand on
+// "Ending…":
+// 'ending' = post-meeting workers draining; 'archived' = review view; null = no ended session this
+// run. Reset on session.start.
 let postSessionState: 'ending' | 'archived' | null = null;
 let lastSessionId: string | null = null;
 
@@ -342,10 +335,8 @@ let rollingSummaryWordCount = 0;
 // True while a replay tool, not a real meeting, is driving the session.
 let sessionIsRehearsal = false;
 
-// The refresh in flight, if any. session.stop aborts it: a refresh that lands
-// after stop has cleared rollingSummaryId would create a second rolling card
-// next to the end-of-meeting summary, and rewrite the vault note from an older
-// transcript than the final summary's.
+// session.stop aborts the in-flight refresh: landing after stop it would create a second rolling
+// card and rewrite the vault note from an older transcript.
 let rollingSummaryAbort: AbortController | null = null;
 const ROLLING_SUMMARY_INTERVAL_MS = 120_000; // 2 minutes
 let configuredRetentionDays = getSettings().retentionDays;
@@ -494,12 +485,10 @@ const ASK_QUESTION: Record<AskKind, string> = {
   suggest: 'Suggest',
 };
 
-// ─── Request correlation (the MCP, server/src/mcp.ts) ──────────────────────
-// A client that puts a `requestId` on chat.send / pulse.request / coach.ask /
-// action.trigger gets `request.ack` (and, for pulse and coach, one
-// `request.result`) sent to its own socket only, so it can tell its answer
-// from another client's. Nothing is broadcast and nothing changes for a client
-// that sends no requestId (the app, the dashboard).
+// Request correlation for the MCP (server/src/mcp.ts): a `requestId` on chat.send / pulse.request
+// / coach.ask / action.trigger gets `request.ack` (and, for pulse and coach, one `request.result`)
+// on its own socket only.
+// Clients without one see no change.
 type ReplyFn = (message: Record<string, unknown>) => void;
 interface Requester { reply: ReplyFn; requestId: string; at: number }
 function requesterFor(message: { requestId?: unknown }, reply?: ReplyFn): Requester | null {
@@ -700,10 +689,9 @@ registry.register(new CodeGenWorker());
 registry.register(new AnalysisWorker());
 registry.register(new ReviewWorker());
 
-// Every research request (suggested card, Research button)
-// answers Fast, and Deep research runs alongside and appends what it adds
-// (workers/deep-follow-up.ts). Both deep calls run on the
-// subscription CLI. COPILOT_RESEARCH_DEEP_FOLLOWUP=0 turns it off.
+// Every research request answers Fast while Deep research appends what it adds
+// (workers/deep-follow-up.ts), both deep calls on the subscription CLI.
+// COPILOT_RESEARCH_DEEP_FOLLOWUP=0 turns it off.
 const deepResearchWorker = new ResearchWorker();
 new DeepFollowUp(registry, {
   enabled: () => process.env.COPILOT_RESEARCH_DEEP_FOLLOWUP !== '0',
@@ -722,10 +710,8 @@ const app = express();
 app.use(express.json({ limit: '10mb' }));
 app.use(express.raw({ type: 'audio/*', limit: '10mb' }));
 
-// Vendored dashboard assets (marked/DOMPurify/highlight.js/JetBrains Mono) —
-// served locally so /present works offline and stops leaking page loads to
-// CDNs. `../vendor` resolves to server/vendor from BOTH src/ (tsx dev) and
-// dist/ (packaged bundle) since dist mirrors src one level under server/.
+// Vendored dashboard assets, so /present works offline with no CDN leaks. `../vendor` resolves to
+// server/vendor from both src/ and dist/.
 const VENDOR_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'vendor');
 app.use('/vendor', express.static(VENDOR_DIR, { maxAge: '7d' }));
 
@@ -744,10 +730,8 @@ const publishJobs = new PublishJobs({
   broadcast: (message) => broadcast(message),
   log: (message) => log('publish', message),
 });
-// Meeting chat (chat/service.ts): the whole meeting as context, answered on
-// the metered path (gpt-6-luna + web search), the subscription CLI as fallback.
-// The ship gate's browser tests swap in a scripted answerer (chat/fake.ts),
-// only ever under a temporary HOME; /health says so.
+// Meeting chat: metered path (gpt-6-luna + web search) with CLI fallback. Ship-gate tests swap in
+// chat/fake.ts only under a temporary HOME; /health says so.
 const fakeChat = e2eFakeChatEnabled();
 if (fakeChat) console.warn('[Chat] COPILOT_E2E_FAKE_CHAT: the meeting chat is the scripted e2e answerer');
 const chat = new ChatService({
@@ -947,16 +931,10 @@ async function transcribeChunk(
     }
 
     if (segment.text) {
-      // Phase 4: strip chunk-boundary overlap before persistence. Since
-      // Swift emits 4s chunks every 3s, each chunk's first ~1s is the
-      // previous chunk's last ~1s. Dedup in-place on `segment.text` so
-      // SQLite / broadcast / shared JSONL are all clean (summaries and
-      // exports read from SQLite).
-      // Dedup only when the emitter flagged this chunk as carrying
-      // audio from the previous one. VAD pause-triggered chunks are
-      // standalone utterances — repeated words across them are NOT
-      // duplicates. Default to `true` for older Swift clients that
-      // don't send the flag yet (fixed-timer path always overlapped).
+      // Strip chunk-boundary overlap before persistence (4s chunks every 3s), since summaries and
+      // exports read SQLite.
+      // Dedup only flagged continuations: VAD pause chunks are standalone. Default `true` for
+      // older Swift clients that don't send the flag.
       const dedupedText = transcriptDedup.dedup(
         segment.source,
         segment.text,
@@ -973,11 +951,9 @@ async function transcribeChunk(
         segment.wordCount = dedupedText.split(/\s+/).filter(Boolean).length;
       }
 
-      // Phase: sentence-stitching. Feed the deduped fragment to the
-      // stitcher, which grows a per-source open segment and emits live
-      // updates (broadcast only) until the sentence closes — at which
-      // point the cohesive segment is persisted, fed to intelligence, and
-      // appended to the shared JSONL. See transcriptStitcher.on('segment').
+      // The stitcher grows an open segment (broadcast only) until the sentence closes, then it is
+      // persisted, fed to intelligence and appended to shared JSONL (see
+      // transcriptStitcher.on('segment')).
       transcriptStitcher.push(segment);
     }
   } catch (error) {
@@ -1328,10 +1304,8 @@ async function handleInboundMessage(message: InboundMessage, reply?: ReplyFn): P
       });
       debug.recordStateTransition();
 
-      // Authoritative "ending" broadcast — settles the optimistic client flip and
-      // lets every client (the app, a reconnecting browser) know the meeting is
-      // wrapping up. The terminal "archived" is broadcast in the finally below so
-      // it fires even if the wrap-up sequence throws.
+      // Authoritative "ending" broadcast to every client; "archived" is broadcast in the finally
+      // below so it fires even if wrap-up throws.
       broadcast({
         type: 'session.state',
         state: 'ending',
@@ -1763,10 +1737,8 @@ async function handleInboundMessage(message: InboundMessage, reply?: ReplyFn): P
         return;
       }
 
-      // Self-review is special: it needs the FULL transcript + talk-ratio +
-      // agenda + fact flags, not the recent triage window. Build it via the
-      // same helper the stop-path auto-review uses, then auto-approve so it
-      // runs immediately as a normal card.
+      // Self-review needs the FULL transcript, talk-ratio, agenda and fact flags, not the triage
+      // window: built with the stop-path's helper, then auto-approved.
       if (message.actionType === 'review') {
         const transcriptRecords = sessionStore.getTranscript();
         if (transcriptRecords.length === 0) {
@@ -2136,11 +2108,8 @@ intelligence.onContextSummary((summary) => {
 // Worker Events → WebSocket Bridge
 
 /**
- * Persist an action status that arrived AFTER the session's store was closed
- * (stop `finally` nulls sessionStore, but a worker force-cancelled at the
- * END_GRACE ceiling can still resolve later). Reopens the existing session DB,
- * upserts the row, refreshes the manifest, and closes — so late results
- * survive into replay instead of being broadcast once and lost.
+ * Persist an action status arriving after the session store closed (a worker force-cancelled at
+ * END_GRACE can resolve later): reopen the DB so late results survive into replay.
  */
 function persistActionPostSession(sessionId: string, action: ActionLifecycle): void {
   const dbPath = join(sessionsRoot(), sessionId, 'session.db');
@@ -2230,19 +2199,14 @@ registry.on('action.completed', (action: ActionLifecycle) => {
   });
 });
 
-// ─── Transcript Stitcher → persistence + broadcast ─────────────────────────
-// The stitcher grows a per-source open segment and emits it on every change.
-// Every emit broadcasts a transcript.update with replace:true (so the UI
-// replaces the open line in place); only CLOSED (cohesive) segments are
-// persisted to SQLite, fed to intelligence, and appended to the shared JSONL.
+// Every stitcher emit broadcasts transcript.update with replace:true; only CLOSED segments go to
+// SQLite, intelligence and shared JSONL.
 function handleTranscriptSegment({ segment, final }: { segment: TranscriptSegment; final: boolean }): void {
   if (!sessionActive || !sessionStore) return;
 
-  // Coach sees stable open-segment updates as well as the final cohesive
-  // turn. This lets meeting-side pressure/questions start inference before
-  // the stitcher's silence timeout, while mic answer review waits for final.
-  // Wrap-up language ("before we go", "one last thing") starts a close-out
-  // pulse. Final turns only: an open line is still being transcribed.
+  // Coach also sees stable open-segment updates, so meeting-side pressure starts inference before
+  // the silence timeout; mic answer review waits for final.
+  // Wrap-up language starts a close-out pulse on final turns only.
   if (final && pulse.isRunning()) pulse.noteSegment(segment.text);
 
   if (coach.isRunning()) {
@@ -2336,12 +2300,9 @@ intelligence.on('intelligence.error', (data) => {
   });
 });
 
-// Per-session LLM budget lockout. Fires ONCE per session, unlike the
-// per-call `intelligence.error` above: once the budget is spent every lane
-// fails identically forever, and repeating that hundreds of times told the
-// user nothing (the 2026-07-31 session logged it 726 times while the meeting
-// silently ran on with no suggestions). `degraded: true` pins the badge so the
-// state is visible for the rest of the meeting rather than toasting once.
+// Fires ONCE per session: once the budget is spent every lane fails forever, and repeating it told
+// the user nothing.
+// `degraded: true` pins the badge for the rest of the meeting.
 setLlmBudgetExceededHandler((limit) => {
   const message = `LLM budget exhausted (${limit}) — suggestions, agenda and coach are stopped for this session.`;
   debugLog(`[budget] ${message}`);

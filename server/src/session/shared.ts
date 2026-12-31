@@ -82,11 +82,9 @@ export function appendTranscript(segment: TranscriptSegment): void {
   if (!sharingEnabled) return;
 
   try {
-    // Prefer the Swift-stamped capture time over segment.timestamp (which is
-    // server-finalized, so it lags by chunk wait + whisper decode — 1–4s).
-    // notes4chris and the CSV/MD exports want TRUE audio time: when the words
-    // were spoken. Fallbacks: captureEndedAt - audioDurationSec, then the old
-    // server-finalized timestamp.
+    // Prefer the Swift-stamped capture time (when the words were spoken) over segment.timestamp,
+    // which is server-finalized and lags 1–4s.
+    // Fallbacks: captureEndedAt - audioDurationSec, then the server timestamp.
     let absoluteMs: number | null = null;
     if (segment.captureStartedAt) {
       const parsed = Date.parse(segment.captureStartedAt);

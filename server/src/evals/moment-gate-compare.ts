@@ -1,29 +1,14 @@
 #!/usr/bin/env tsx
 /**
- * Coach-gate A/B: TypeSafe Jev (production) vs OpenAI's Decisions API.
- *
- * Same three questions and redacted transcript tail as `intelligence/moment-gate.ts`,
- * each arm OR'd at its own production thresholds (WORTH_MIN… / DECISIONS_THRESHOLDS). Two corpora:
- *   - LABELLED: the ten frozen coach cases (`recovery-coach-cases.ts`); the
- *     gate should open exactly where `expectedSuggestion` is true. A false
- *     close is the expensive error (a lost coaching moment), so it is counted
- *     on its own.
- *   - REAL: tails cut from stored sessions every ~15 s of meeting time, the
- *     cadence the coach checks at. No labels; measures agreement between the
- *     two gates, open rate, latency and cost. `--out` writes the tails and
- *     both verdicts so disagreements can be refereed afterwards.
- *
- * Calls run one at a time, alternating which arm goes first, so neither arm's
- * latency is measured under the other's load.
- *
- * Usage:
- *   secret run -k TYPESAFE_API_KEY -k OPENAI_API_KEY -- npx tsx src/evals/moment-gate-compare.ts \
- *     [--per-session 30] [--min-rows 80] [--out <file.json>]
- *     [--exclude <earlier-out.json>] [--offset 0.5]
- * A held-out run: `--exclude` drops every real window id an earlier `--out` file
- * already scored, and `--offset` (a fraction of the sampling stride) shifts the
- * sample so it falls between the earlier windows instead of on them.
- * Cost: ~2k input tokens a call per arm, so ~200 windows ≈ $0.02 Jev + $0.04 Decisions.
+ * Coach-gate A/B: TypeSafe Jev (production) vs OpenAI Decisions, same questions as
+ * `intelligence/moment-gate.ts`, on LABELLED cases (`recovery-coach-cases.ts`; a false close is
+ * the expensive error) and REAL tails from stored sessions.
+ * Calls run one at a time, alternating which goes first.
+ *   secret run -k TYPESAFE_API_KEY -k OPENAI_API_KEY -- npx tsx src/evals/moment-gate-compare.ts
+ *   [--per-session 30] [--min-rows 80] [--out <file.json>] [--exclude <earlier-out.json>]
+ *   [--offset 0.5]
+ * Held-out run: `--exclude` drops scored windows, `--offset` shifts the sample. Cost: ~200 windows
+ * ≈ $0.02 Jev + $0.04 Decisions.
  */
 import { readdirSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';

@@ -1,22 +1,11 @@
 #!/bin/bash
-# Print the path of the pinned Node binary: the one Node that builds the server,
-# runs its tests and the e2e gate, and ships inside the app (Contents/Resources/node).
-#
-#   NODE="$(./scripts/fetch-node.sh)"      # …/node/v24.21.0/bin/node
-#
-# One Node everywhere is what ends gotcha #14: better-sqlite3 is compiled once,
-# against this binary's ABI, and nothing else ever loads it.
-#
-# The official darwin-arm64 tarball is checked against the sha256 below before
-# it is unpacked, then kept in MC_NODE_CACHE (default
-# ~/Library/Caches/meeting-copilot/node), so a build downloads it once and works
-# offline after that. `current` there links to the pinned version, which is what
-# a dev build of the app (swift run) falls back to.
-#
-# Bumping Node: take the version and its sha256 from
-# https://nodejs.org/dist/vX.Y.Z/SHASUMS256.txt (node-vX.Y.Z-darwin-arm64.tar.gz),
-# then rebuild the dev tree's native module (cd server && npm rebuild better-sqlite3
-# under the new Node) and run ./scripts/ship.sh. A new MAJOR changes the ABI.
+# Print the pinned Node path, the one Node that builds, tests and ships (so better-sqlite3's ABI
+# matches, gotcha #14): NODE="$(./scripts/fetch-node.sh)"
+# The tarball is sha256-checked and cached in MC_NODE_CACHE (default
+# ~/Library/Caches/meeting-copilot/node); dev builds use its `current` link.
+# Bumping: take version and sha256 from https://nodejs.org/dist/vX.Y.Z/SHASUMS256.txt, then `cd
+# server && npm rebuild better-sqlite3` under the new Node and run ./scripts/ship.sh. A new MAJOR
+# changes the ABI.
 set -euo pipefail
 
 NODE_VERSION="v24.21.0"

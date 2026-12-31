@@ -2,16 +2,10 @@ import { localTool } from '../local-tool.js';
 import { existsSync } from 'node:fs';
 
 /**
- * Files a CXTasks task by running CXTasks' own MCP server for one call.
- *
- * `cxtasks-mcp` opens the CXTasks database directly, so this works with the
- * app closed and needs no token (its HTTP server listens on the Tailscale
- * address only, behind a bearer token). Going through `file_task` keeps
- * CXTasks' own checks: unknown fields are refused, and `why` is required.
- *
- * Only the user's click files (invariant 3): callers pass a draft the user
- * confirmed. Never a seed `prompt` or a background-run field: a task's prompt
- * can reach the background runner, which has a shell.
+ * Files via CXTasks' own `cxtasks-mcp`, which opens the database directly (app closed, no token)
+ * and keeps `file_task`'s checks.
+ * Only the user's click files (invariant 3). Never pass a seed `prompt` or background-run field: a
+ * task's prompt can reach the background runner, which has a shell.
  */
 
 export const CXTASKS_MCP_BIN = '/Applications/CXTasks.app/Contents/MacOS/cxtasks-mcp';

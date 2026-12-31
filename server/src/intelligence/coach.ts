@@ -21,39 +21,25 @@ const MIN_NEW_WORDS_BEFORE_EVAL = 25;
 const WINDOW_TAIL_CHARS = 3_600;
 const MAX_RECENT_TURNS = 10;
 const MAX_TURN_CHARS = 900;
-// An omitted card costs more than a shown one. Chris's call, 2026-09-19: "I'd
-// rather the cards be noisy and I select the ones I need than they don't
-// trigger enough and I have to manually type the card or miss it completely."
-// A card he ignores costs a glance; a missed one costs him the moment in a live
-// client meeting.
-//
-// This was priority 5 on the opposite reasoning ("a live interruption has a
-// much higher cost than an omitted nice-to-have"), and it showed: across ten
-// recorded sessions the coach computed 112 evaluations in one 40-minute meeting
-// and surfaced 2 cards, withholding 85 of them below these floors.
+// Chris's call: an omitted card costs more than a shown one, so keep cards noisy. A missed one
+// costs him the moment in a live client meeting.
 const MIN_PRIORITY = 4;
 const MIN_CONFIDENCE = 0.55;
 const MAX_RECENT_SUGGESTIONS = 8;
 const TRIGGER_DEBOUNCE_MS = 250;
-// 13% of coach evaluations (15 of 112 in the 2026-09-14 session) were computed
-// and then binned for crossing this line — pure latency casualties, advice that
-// existed and was thrown away. The Jev gate now spends up to 800ms ahead of the
-// generative call, so 4s would bin more still. 6s keeps advice inside the
-// window where it is still about the moment.
+// 4s binned too many computed evaluations (more so with the Jev gate spending up to 800ms first);
+// 6s keeps advice about the moment.
 export const ADVICE_DEADLINE_MS = 6_000;
 const INCIDENT_COOLDOWN_MS = 12_000;
-// One card per KIND of incident per minute. The 12s cooldown above is keyed on
-// the utterance text, so each new sentence is a new incident: the 09-21 call
-// got "Qualify your capacity", "Qualify the flexibility claim" and "Set a
-// clear capacity boundary" at 21:13:11, :13 and :15 — each on screen ~2s
-// before the next replaced it. The earlier card stays in the coach history,
-// so holding the next one back costs little.
+// One card per KIND of incident per minute: the 12s cooldown is keyed on utterance text, so each
+// new sentence replaced cards within ~2s.
+// The earlier card stays in history.
 export const TYPE_COOLDOWN_MS = 60_000;
 const RECENT_SUGGESTION_MS = 2 * 60_000;
-// "Suggest" has someone waiting on it, so it gets the time a real answer
-// takes, CLI fallback included, instead of the 6s freshness window. The
-// direct API answers in ~3s; the subscription CLI took 19-24s for these
-// prompts on 2026-09-22 (Haiku), so 25s failed there and 45s does not.
+// "Suggest" has someone waiting, so it gets time for a real answer, CLI fallback included, not the
+// 6s freshness window.
+// Measured 2026-09-22 (Haiku): the direct API answers in ~3s, the subscription CLI took 19-24s, so
+// 25s failed and 45s does not.
 const ASK_PROVIDER_TIMEOUT_MS = 8_000;
 export const ASK_DEADLINE_MS = 45_000;
 // An asked card stays until dismissed; this only bounds a reconnect replay.
@@ -184,10 +170,9 @@ export interface CoachAskPartial {
 const ASK_PARTIAL_MIN_MS = 50;
 
 /**
- * Reads the Suggest answer's JSON as it streams and reports the headline and
- * phrasing whenever the phrasing grows. Nothing is reported unless the model
- * has already said it has a suggestion: `hasSuggestion` is the schema's first
- * field, so a "nothing to say" answer never flashes a half card.
+ * Streams the Suggest answer's headline and phrasing as the phrasing grows. Nothing is reported
+ * until the model has said it has a suggestion (`hasSuggestion` is the schema's first field), so
+ * "nothing to say" never flashes a half card.
  */
 export function coachAskPartialReader(
   emit: (partial: CoachAskPartial) => void,
@@ -225,10 +210,8 @@ export interface CoachEvalDeps {
   triage?: CoachTriage;
   now?: () => number;
   /**
-   * Cheap typed judgment run BEFORE the generative call, to decide whether the
-   * moment justifies paying for it. Defaults to the Jev gate, which opens
-   * itself whenever Jev is unavailable — so tests and offline runs behave
-   * exactly as they did before this existed.
+   * Cheap typed judgment run BEFORE the generative call to decide whether it is worth paying for.
+   * Defaults to the Jev gate, which opens itself whenever Jev is unavailable.
    */
   gate?: MomentGate;
 }
@@ -442,11 +425,10 @@ export class CoachMonitor extends EventEmitter {
   }
 
   /**
-   * "Suggest": one card now, on request. Works with the live coach off (it
-   * reads from `options` then), skips the Jev gate, the per-type cooldown and
-   * the priority/confidence floors, and gets a longer deadline, because the
-   * user asked. Resolves to the card, or null when the model had nothing;
-   * rejects on failure. A second press while one runs shares its answer.
+   * "Suggest": one card on request, even with the live coach off (it reads from `options` then);
+   * skips the Jev gate, per-type cooldown and priority/confidence floors, with a longer deadline.
+   * Resolves to null when the model had nothing and rejects on failure. A second press while one
+   * runs shares its answer.
    */
   askNow(focus: string, options?: CoachStartOptions): Promise<CoachSuggestion | null> {
     if (this.askInFlight) return this.askInFlight;

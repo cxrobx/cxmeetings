@@ -1,12 +1,10 @@
 import { expect, test } from '@playwright/test';
 import { dragSelect, paintedShares, run, settle, watchPage } from './helpers.js';
 
-// A popover that lays out and hit-tests but never paints passes every "is it
-// open, can I click it" check (gotcha #27), so this one looks at pixels.
-// Unpainted scores exactly 0 (screenshots are lossless). A painted popover
-// changes its whole box when its background differs from the page under it,
-// and only its text and border when it matches (the card menu over a card,
-// ~14%), so the box floor is low and every row must paint besides.
+// A popover can hit-test but never paint (gotcha #27), so check pixels: unpainted scores exactly
+// 0.
+// A popover matching the page background changes only text and border (~14% for the card menu), so
+// the box floor is low and every row must paint too.
 const MIN_BOX = 0.05;
 const MIN_ROW = 0.02;
 

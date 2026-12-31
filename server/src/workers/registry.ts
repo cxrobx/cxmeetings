@@ -14,13 +14,9 @@ const MAX_CONCURRENT_WORKERS = 3;
 // constant claiming 2).
 const MAX_RETRIES = 2;
 const BASE_RETRY_DELAY_MS = 1_000; // 1s, doubled each retry
-// Ceiling for how long onMeetingEnd lets in-flight workers finish before a
-// force-cancel. The auto-summary + auto-review fired at session.stop run on the
-// CLIs (non-streaming Sonnet) over the FULL transcript, which routinely takes
-// >60s — the old 60s ceiling silently killed the self-review on real meetings.
-// The drain resolves the instant running hits 0, so a higher ceiling adds no
-// latency in the common case; it only raises the cap before a genuinely hung
-// worker is abandoned.
+// How long onMeetingEnd waits for in-flight workers before force-cancel. The auto-summary and
+// auto-review routinely take over 60s on a full transcript, so a 60s ceiling silently killed the
+// self-review. It costs nothing normally, since the drain resolves when running hits 0.
 const END_GRACE_MS = 240_000; // 4 min
 // Auto-expire unactioned suggestions after this long. Default respects the
 // legacy SUGGESTION_TTL_MS env var; the effective value is runtime-tunable
@@ -29,10 +25,8 @@ const DEFAULT_SUGGESTION_TTL_MS = (() => {
   const raw = Number(process.env.SUGGESTION_TTL_MS);
   return Number.isFinite(raw) && raw > 0 ? raw : 60_000;
 })();
-// Cards expire quickly in the UI, but their topic must remain remembered for
-// the whole meeting. Otherwise the rolling transcript causes the model to
-// rediscover the same "actionable" quote every minute and refill the panel
-// with paraphrases of an expired card.
+// Topics must be remembered for the whole meeting even after cards expire, or the rolling
+// transcript makes the model rediscover the same quote and refill the panel with paraphrases.
 const MAX_SUGGESTION_HISTORY = 200;
 const TITLE_TOPIC_STOP_WORDS = new Set([
   'analyze',
@@ -149,11 +143,9 @@ export class WorkerRegistry extends EventEmitter {
   }
 
   /**
-   * A new meeting starts with no cards. Finished actions (completed, failed,
-   * cancelled, expired) are forgotten, so the live dashboard, which fetches
-   * every action on each socket (re)connect, cannot show an earlier meeting's
-   * cards. Anything still suggested, approved, queued or running is kept: it
-   * is still owned by whoever is waiting on it. Returns how many were dropped.
+   * For a new meeting, forgets finished actions so the dashboard, which fetches every action on
+   * (re)connect, can't show an earlier meeting's cards. Suggested, approved, queued or running
+   * ones are kept. Returns the number dropped.
    */
   forgetFinished(): number {
     let dropped = 0;
@@ -187,11 +179,9 @@ export class WorkerRegistry extends EventEmitter {
   }
 
   suggest(suggestion: ActionSuggestion, opts?: { force?: boolean; system?: boolean }): ActionLifecycle | null {
-    // `force` skips the dedup gate for deliberate user actions (e.g. a
-    // right-click "Revise mock" or card-derived mockup) so an explicit click
-    // never silently vanishes against a near-identical recent card.
-    // `system` marks server-fired session-critical actions (auto-summary,
-    // auto-review, rolling summary) — see ActionLifecycle.system.
+    // `force` skips dedup for deliberate user actions, so an explicit click never silently
+    // vanishes against a near-identical card.
+    // `system` marks server-fired session-critical actions (see ActionLifecycle.system).
     if (!opts?.force && this.isDuplicate(suggestion)) return null;
     this.addDedupHash(suggestion);
     if (!opts?.force) this.rememberSuggestion(suggestion);
@@ -466,10 +456,8 @@ export class WorkerRegistry extends EventEmitter {
     action.approvedAt = Date.now();
     this.emit('action.status', action);
 
-    // System actions (auto-summary/review at stop) bypass the cap — they fire
-    // exactly when 3 user workers may be draining, and queueing them would
-    // hand them to onMeetingEnd's cancel sweep. Momentary concurrency is
-    // bounded (2 system actions exist) and only occurs at meeting end.
+    // System actions bypass the cap: they fire at stop, when 3 user workers may be draining, and
+    // queueing them would hand them to onMeetingEnd's cancel sweep. Only 2 exist.
     if (action.system || this.runningCount < MAX_CONCURRENT_WORKERS) {
       this.executeAction(action);
     } else {
@@ -643,12 +631,9 @@ export class WorkerRegistry extends EventEmitter {
       };
     }
 
-    // Early-emit hook: a worker can publish a partial result before execute()
-    // resolves. The mockup worker uses it to show its fast ASCII wireframe
-    // while the HTML phase is still rendering. The partial rides an
-    // action.status event with state kept as 'running' (not mutating the live
-    // action's state/result), so the dashboard renders partial artifacts in
-    // place without marking the card complete.
+    // Lets a worker publish a partial result before execute() resolves (the mockup's ASCII
+    // wireframe). It rides an action.status event with state 'running', without mutating the live
+    // action, so the card isn't marked complete.
     if (typeof action.params._emitEarly !== 'function') {
       action.params._emitEarly = (partial: WorkerResult) => {
         if (action.state !== 'running') return; // ignore late emits after cancel/finish

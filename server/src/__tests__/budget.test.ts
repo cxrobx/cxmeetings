@@ -30,10 +30,9 @@ describe('per-session LLM budget', () => {
   });
 
   it('never stops a 90-minute meeting at the busiest rate a real one has run', () => {
-    // Class: "a non-dollar ceiling binds before the dollar one". It ended the
-    // 07-31 call at minute 8 (tokens), 09-14 at 32 (requests) and 09-21 at 26
-    // (requests). Peak measured minute: 36 requests, 153k tokens. Run that
-    // peak for every one of 90 minutes, on the live lanes' gpt-6-luna prices.
+    // Class: "a non-dollar ceiling binds before the dollar one", which ended calls early.
+    // Runs the measured peak minute (36 requests, 153k tokens) for 90 minutes at live gpt-6-luna
+    // prices.
     const handler = vi.fn();
     setLlmBudgetExceededHandler(handler);
     for (let minute = 0; minute < 90; minute++) {

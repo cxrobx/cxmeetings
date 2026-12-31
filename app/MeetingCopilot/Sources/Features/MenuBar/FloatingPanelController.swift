@@ -43,20 +43,11 @@ final class FloatingPanelController {
 
         let panel = NSPanel(
             contentRect: NSRect(origin: .zero, size: defaultSize),
-            // .fullSizeContentView puts the web dashboard under the titlebar so
-            // the page paints edge to edge — without it a transparent titlebar
-            // still reserves a 32pt strip that draws the window's own (dark)
-            // background above a cream page, which is the black band the app
-            // used to wear. The page clears that strip itself: see the
-            // `.native` header rules in server/web/dashboard.css.
-            //
-            // No .utilityWindow: that style is for Inspector-sized tool panels,
-            // and it gives the window mini (10pt) traffic lights with minimize
-            // disabled, which reads as an unfinished app on a full workspace.
-            // The standard buttons are 14pt and end at x=69 (measured); the
-            // page's header clears them. It stays an NSPanel so the fronting
-            // behavior is unchanged, and the menubar toggle's
-            // makeKeyAndOrderFront brings a minimized panel back from the Dock.
+            // .fullSizeContentView lets the dashboard paint under the titlebar, avoiding a 32pt
+            // dark strip; the page clears it (`.native` rules in server/web/dashboard.css).
+            // No .utilityWindow (mini traffic lights, minimize disabled); standard buttons end at
+            // x=69 (measured) and the header clears them.
+            // Stays an NSPanel; makeKeyAndOrderFront restores a minimized panel from the Dock.
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
             backing: .buffered,
             defer: false
@@ -76,10 +67,8 @@ final class FloatingPanelController {
         // (and the vault look's mode) through the bridge, so the traffic lights
         // and any native chrome match the palette the page is actually wearing.
         panel.appearance = NSAppearance(named: .darkAqua)
-        // Without .moveToActiveSpace, re-fronting a panel that lives on
-        // another Space happens invisibly over there — the menubar toggle
-        // looks dead. .fullScreenAuxiliary lets it join fullscreen Spaces
-        // (meetings often run fullscreen).
+        // Without .moveToActiveSpace, re-fronting a panel on another Space happens invisibly.
+        // .fullScreenAuxiliary joins fullscreen Spaces (meetings often run fullscreen).
         panel.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
 
         // Use NSHostingView to embed SwiftUI content

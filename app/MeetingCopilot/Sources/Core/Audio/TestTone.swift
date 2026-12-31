@@ -1,11 +1,9 @@
 import Foundation
 
-/// 7 kHz at -50 dBFS, looped until stopped: inaudible in practice, kept by the
-/// 16 kHz track, and non-zero on the process tap. Used by the idle "Test audio"
-/// check and by the silent-meeting watchdog to tell a quiet call from a dead tap.
-///
-/// Played by `afplay`, a separate process, because the tap excludes this app's
-/// own audio (gotcha #20). The same tone scripts/capture-selftest.sh plays.
+/// 7 kHz at -50 dBFS, looped: inaudible in practice, kept by the 16 kHz track, non-zero on the tap.
+/// Used by "Test audio" and the silent-meeting watchdog.
+/// Played by `afplay` because the tap excludes this app's own audio (gotcha #20); the same tone
+/// scripts/capture-selftest.sh plays.
 final class TestTone: @unchecked Sendable {
     static let amplitude = 0.003
 

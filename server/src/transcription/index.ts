@@ -76,16 +76,12 @@ export function isLikelyHallucination(text: string): boolean {
 }
 
 /**
- * The local backend the launcher started. start.sh / ProcessSupervisor pin
- * TRANSCRIPTION_PROVIDER to whatever they actually launched, so if Parakeet
- * had to fall back to whisper (no `uv` / sidecar failed) this resolves to
- * whisper and stays correct.
+ * The launcher pins TRANSCRIPTION_PROVIDER to what it actually launched, so a Parakeet fallback to
+ * whisper resolves to whisper here.
  */
 function createLocalProvider(selection: string): TranscriptionProvider {
-  // Parakeet (NVIDIA Parakeet-TDT via parakeet-mlx) runs through a local
-  // sidecar that speaks the SAME /inference contract as whisper-server, so we
-  // reuse WhisperProvider pointed at the sidecar's port. Fully local + free,
-  // so the paid-API kill switch does not affect it.
+  // The Parakeet sidecar speaks the same /inference contract as whisper-server, so WhisperProvider
+  // is reused. Local and free, so the paid-API kill switch doesn't affect it.
   if (selection === 'parakeet') {
     const url =
       process.env.PARAKEET_URL ??
@@ -103,10 +99,9 @@ function createLocalProvider(selection: string): TranscriptionProvider {
 type CloudChoice = 'grok' | 'deepgram';
 
 /**
- * Which cloud provider (if any) should sit in front of the local backend.
- * An explicit TRANSCRIPTION_PROVIDER=grok|deepgram wins (legacy form);
- * otherwise COPILOT_CLOUD_TRANSCRIPTION decides, defaulting to Grok.
- * `off` / `none` / `local` keeps transcription fully local.
+ * Which cloud provider fronts the local backend: TRANSCRIPTION_PROVIDER=grok|deepgram wins
+ * (legacy), else COPILOT_CLOUD_TRANSCRIPTION, default Grok. `off` / `none` / `local` keeps it
+ * fully local.
  */
 function cloudChoice(selection: string): CloudChoice | null {
   if (selection === 'grok' || selection === 'deepgram') return selection;
@@ -115,11 +110,8 @@ function cloudChoice(selection: string): CloudChoice | null {
 }
 
 /**
- * Creates the TranscriptionProvider from environment config.
- *
- * DEFAULT (2026-09-22): Grok Voice Transcribe 2.0 in front of the local
- * backend, which takes over per chunk if Grok fails. Grok is only used when
- * ALL of these hold — otherwise transcription is purely local:
+ * Default: Grok in front of the local backend, which takes over per chunk. Cloud is used only when
+ * ALL hold, else transcription is purely local:
  *   - COPILOT_ALLOW_CLOUD_AUDIO=true (explicit consent before audio leaves the Mac)
  *   - COPILOT_DISABLE_PAID_API is not set (the kill switch covers metered STT)
  *   - XAI_API_KEY is set (DEEPGRAM_API_KEY for deepgram)
@@ -279,15 +271,9 @@ export class TranscriptionService extends EventEmitter {
   }
 
   /**
-   * Wait for in-flight chunks to finish transcribing. Called on
-   * `audio.flush` and again on `session.stop`. Without this, session.stop
-   * can commit + reset SessionStore while a trailing utterance is still
-   * being transcribed, causing that segment to be dropped (or worse,
-   * written into the NEXT session's store).
-   *
-   * Bounded by a 2.5s timeout — if whisper is genuinely stuck we don't
-   * want to hang the session-stop handshake indefinitely. 2.5s is well
-   * above p95 decode latency for a 6s chunk with VAD (~500ms-1s).
+   * Waits for in-flight chunks (on `audio.flush` and `session.stop`), or session.stop can drop a
+   * trailing utterance or write it into the NEXT session's store.
+   * The 2.5s timeout keeps a stuck whisper from hanging the stop handshake.
    */
   async flushPending(timeoutMs = 2_500): Promise<void> {
     const started = Date.now();

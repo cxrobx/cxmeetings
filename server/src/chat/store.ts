@@ -4,11 +4,10 @@ import type { ChatAttachment } from './context.js';
 import type { TaskDraft } from './tasks.js';
 
 /**
- * The meeting chat's thread, kept in the session's own database (invariant 2:
- * one meeting, one DB), so it reloads with the meeting and goes when it goes.
- * Each call opens its own connection: the live session's SessionStore holds
- * another on the same WAL file, and a stored meeting can be chatted with
- * after the app has closed it.
+ * The chat thread lives in the session's own database (invariant 2), so it reloads and is deleted
+ * with the meeting.
+ * Each call opens its own connection, since the live SessionStore holds another on the same WAL
+ * file.
  */
 
 export type ChatRole = 'user' | 'assistant';

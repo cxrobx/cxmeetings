@@ -1,19 +1,9 @@
 import Foundation
 
-/// Speech-boundary-driven chunk emitter. One instance per audio source
-/// (mic + meeting). Consumes Float32 PCM at 16 kHz as it arrives from the
-/// tap/delegate, runs Silero VAD on 30 ms windows, and emits an Int16 WAV
-/// chunk when it detects a natural pause.
-///
-/// Replaces the fixed 3-second timer path in `AudioCaptureManager` when
-/// `AppSettings.useVADEmitter` is on. Chunk emission arrives ~300 ms
-/// after the speaker stops talking instead of after the next timer tick,
-/// cutting perceived transcript latency from 2–4 s to 1–2 s.
-///
-/// Threading: all mutating state is confined to a private serial queue.
-/// `ingest()` is safe to call from any thread (tap thread / SCK delegate
-/// thread). Emit callbacks fire on the same serial queue — callers that
-/// need main-actor work should hop there themselves.
+/// One per audio source: runs Silero VAD on 30 ms windows of 16 kHz Float32 and emits an Int16 WAV
+/// chunk at a natural pause (used when `AppSettings.useVADEmitter` is on).
+/// State is confined to a private serial queue; `ingest()` is safe from any thread, and callbacks
+/// fire on that queue.
 final class VADEmitter {
     // MARK: - Config
 
@@ -71,18 +61,14 @@ final class VADEmitter {
     // 30ms Silero window accumulator. `probe()` fires when we fill it.
     private var probeWindow: [Float] = []
 
-    // Wall-clock timestamp corresponding to the FIRST sample currently in
-    // `utterance`. Derived from the ingest time minus the amount of audio
-    // already seen — this is what makes captureStartedAt honest when the
-    // emitter eventually produces a chunk.
+    // Wall-clock time of the FIRST sample in `utterance`, derived from ingest time minus audio
+    // already seen, so captureStartedAt is honest.
     private var utteranceStartTime: Date?
 
     private var state: State = .idle
     private var sequence: Int = 0
-    // True when the current utterance was seeded from a max-utterance-cap
-    // carry. Cleared once the next emit completes. Passed through to the
-    // server as AudioChunkMeta.isContinuation so dedup only runs on
-    // chunks that actually share audio with their predecessor.
+    // True when the utterance was seeded from a max-utterance-cap carry; sent as
+    // AudioChunkMeta.isContinuation so dedup only runs on chunks sharing audio.
     private var pendingContinuation: Bool = false
 
     // MARK: - Init
@@ -121,15 +107,8 @@ final class VADEmitter {
         }
     }
 
-    /// Emit any in-flight utterance immediately, regardless of state.
-    /// Called on session.stop so the trailing partial utterance lands
-    /// instead of being discarded mid-sentence.
-    ///
-    /// Returns the flushed chunk (if any) rather than firing emitCallback,
-    /// so SessionManager can serially await its WebSocket send before
-    /// transitioning state to `.ending` (which would cause subsequent
-    /// sends to be dropped). The "normal" emit path still uses
-    /// emitCallback via `emit()` — only flush returns.
+    /// Flush any in-flight utterance on session.stop. Returns the chunk instead of firing
+    /// emitCallback so SessionManager can await its send before `.ending` drops sends.
     struct FlushedChunk {
         let wav: Data
         let source: TranscriptSegment.AudioSource
@@ -227,13 +206,8 @@ final class VADEmitter {
         switch state {
         case .idle:
             if isSpeech {
-                // Transition to speaking. Seed the utterance with the
-                // pre-roll ring, which ALREADY contains the current
-                // windowCopy samples at its tail (process() appends to
-                // preRoll before evaluateWindow runs). Appending
-                // windowCopy separately here would double the onset
-                // frame and inflate the emitted chunk's duration by
-                // 30ms. Just pre-roll is enough.
+                // The pre-roll ring ALREADY ends with the current windowCopy samples (appended
+                // before evaluateWindow), so appending windowCopy would double the onset frame.
                 utterance.append(contentsOf: preRollSnapshot())
                 utteranceStartTime = Date()
                     .addingTimeInterval(-Double(utterance.count) / Double(Config.sampleRate))
@@ -282,11 +256,8 @@ final class VADEmitter {
 
         emit(samples: emitPortion, startTime: utteranceStartTime, reason: "max-utterance")
 
-        // Continue in speaking state with the carry already in the buffer.
-        // Flag the NEXT emit as a continuation so the server's suffix/prefix
-        // dedup trims the 500ms overlap. Without this flag, dedup would
-        // only run when the audio actually shares text — brittle if the
-        // speaker says the same word twice without carry.
+        // Continue speaking with the carry in the buffer, and flag the NEXT emit as a continuation
+        // so the server dedups the 500ms overlap.
         utterance = carry
         utteranceStartTime = carryStartTime
         state = .speaking
@@ -319,10 +290,7 @@ final class VADEmitter {
             sequence: sequence,
             isContinuation: pendingContinuation
         )
-        // Clear after building meta — the FLAG applies to THIS emit only.
-        // If a max-utterance force-emit set it, the next silence-triggered
-        // emit from the continuing utterance also inherits it (because the
-        // carry samples ARE shared audio). Subsequent emits clear it.
+        // Clear after building meta: the flag applies to THIS emit only.
         pendingContinuation = false
 
         appLog("[VADEmitter:\(source.rawValue)] emit seq=\(sequence) duration=\(String(format: "%.2f", durationSec))s reason=\(reason)\(meta.isContinuation ? " continuation" : "")")

@@ -2,10 +2,8 @@ import AVFoundation
 import XCTest
 @testable import MeetingCopilot
 
-/// The mic engine is built and released off the main thread, and a Core Audio
-/// call that never returns cannot hold the app. On 2026-10-02 the main thread
-/// released the old engine during a restart, deadlocked inside Core Audio, and
-/// the app froze until it was force-quit.
+/// The mic engine is built and released off the main thread so a hung Core Audio call cannot freeze
+/// the app.
 final class MicEngineQueueTests: XCTestCase {
     private func fakeStart() -> AudioCaptureManager.MicEngineStart {
         let engine = AVAudioEngine()

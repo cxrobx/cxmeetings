@@ -1,14 +1,7 @@
 /**
- * The meeting the replay specs read: a transcript, a finished research card,
- * a pulse, and a prep.json with an html evidence snapshot and a live tab.
- *
- * Runs in its own process (harness.ts), because SessionStore fixes its
- * sessions directory from HOME when it loads, and uses the server under test's
- * own SessionStore and better-sqlite3, so the schema is the shipped one.
- *
- *   node --import tsx e2e/seed.ts <server dir> <evidence html>
- *
- * Prints {"sessionId", "title"} as JSON.
+ * Seeds the replay specs' meeting. Runs in its own process because SessionStore fixes its sessions
+ * dir from HOME on load; uses the server under test's schema.
+ *   node --import tsx e2e/seed.ts <server dir> <evidence html> # prints {"sessionId", "title"}
  */
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';

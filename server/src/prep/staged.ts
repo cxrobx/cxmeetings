@@ -1,14 +1,8 @@
-// Staged preps: a meeting prepared ahead of time, waiting on disk until the
-// start form shows it. Claude (the meeting-copilot-prep skill) researches a meeting and
-// writes everything the start form takes — title, agenda, attendees, private
-// goals, projects, context files, the brief — through scripts/stage-prep.sh.
-// The dashboard fills itself from the next one, so all that is left at meeting
-// time is the Start button (which is also the consent affirmation).
-//
-// One JSON file per meeting in ~/.meeting-copilot/staged/. The CLI is the only
-// writer and checks everything on the way in; the server only reads, and moves
-// a prep into its session's folder (prep.json) when that session starts, so a
-// prep never outlives or leaks across sessions (invariant #2).
+// Staged preps wait in ~/.meeting-copilot/staged/, one JSON file per meeting, written through
+// scripts/stage-prep.sh; Start is also the consent affirmation.
+// The CLI is the only writer and checks everything; the server only reads, and moves a prep into
+// its session's folder (prep.json) at start, so it never outlives or leaks across sessions
+// (invariant #2).
 
 import { directFileAllowed } from '../session/root.js';
 import { createHash } from 'node:crypto';
@@ -80,10 +74,9 @@ export interface StagedSource {
 export type StagedTabSnapshotKind = 'image' | 'pdf' | 'html';
 
 /**
- * Evidence to switch to mid-meeting: a live page, a local snapshot of it, or
- * both. Live pages open in the default browser, where the user's logins are
- * (Looker, Search Console and HubSpot never load inside the app); a snapshot
- * is served by the copilot and can be copied as an image into the call chat.
+ * Evidence to switch to mid-meeting: a live page, a local snapshot, or both. Live pages open in
+ * the default browser, where the logins are; a snapshot is served by the copilot and can be copied
+ * as an image into the call chat.
  */
 export interface StagedTab {
   title: string;
@@ -542,13 +535,10 @@ export interface AttachedPrep {
 }
 
 /**
- * Give a just-started session its prep: move the staged file into the
- * session's folder as prep.json (so it is consumed exactly once and kept with
- * the meeting), or record the Prep button's brief there. The brief handed to
- * the copilot is the one the form showed — `brief` when sent (a re-prep on a
- * prepped form replaces the staged one), else the staged file's. A staged id
- * that is gone (removed, expired) falls back to `brief`. A staged prep's tabs
- * come from its file, never the message. Null = nothing to attach.
+ * Moves the staged file into the session folder as prep.json (consumed exactly once), or records
+ * the Prep button's brief there. The form's `brief` wins over the staged file's, and is the
+ * fallback when the staged id is gone.
+ * A staged prep's tabs come from its file, never the message. Null = nothing to attach.
  */
 export function attachPrepToSession(
   message: { prepId?: unknown; brief?: unknown; sources?: unknown },

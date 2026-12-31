@@ -1,15 +1,9 @@
 /**
- * Tolerant, incremental parser for a single streaming suggestion JSON object.
- *
- * The realtime Sonnet suggestion is emitted as one JSON object, token by token.
- * To render the card as it forms — and to launch the worker the moment its
- * `params` are complete (pre-approval) — we need to read whichever top-level
- * fields have arrived so far, including a *partial* string for the field still
- * being written.
- *
- * Why a depth-1 scanner instead of regex: `params` itself contains keys like
- * "description"/"context", so a naive /"description"\s*:/ match would pick up
- * the nested one. We walk the root object and only read keys at depth 1.
+ * Tolerant incremental parser for one streaming suggestion JSON object, so the card renders as it
+ * forms and the worker launches as soon as `params` are complete, including a *partial* string for
+ * the field still being written.
+ * Only depth-1 keys are read: `params` has its own "description"/"context" keys that a naive regex
+ * would match.
  */
 
 export interface PartialSuggestion {

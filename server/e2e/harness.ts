@@ -1,11 +1,8 @@
 /**
- * Global setup for the ship gate: a throwaway HOME, a seeded meeting, and the
- * server under test on a free port. Returns the teardown.
- *
- * The server gets a hand-built environment, not this process's: no API keys
- * of any kind, a PATH without the `claude` CLI or `wrangler`, transcription
- * pointed at a closed port, and the chat on the scripted answerer. Nothing it
- * does can spend money, use the subscription, or touch the live app.
+ * Global setup: a throwaway HOME, seeded meeting and server on a free port. The server gets a
+ * hand-built environment: no API keys, no `claude` or `wrangler` on PATH,
+ * transcription on a closed port, scripted chat, so nothing can spend money, use the subscription
+ * or touch the live app.
  */
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { closeSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
@@ -24,11 +21,9 @@ const SOCKET_PATH_LIMIT = 104;
 const CLOSED_PORT_URL = 'http://127.0.0.1:9';
 
 /**
- * The Node to run the server under. A packaged server runs on the app's own
- * Node (Contents/Resources/node, the one ProcessSupervisor spawns), so the
- * gate tests that binary; ship.sh also names it in MC_E2E_NODE. A checkout's
- * server runs on the Node running this test, which is the pinned one under
- * ship.sh and must match the checkout's better-sqlite3 ABI anyway.
+ * A packaged server runs on the app's own Node, so test that binary (ship.sh names it in
+ * MC_E2E_NODE).
+ * A checkout uses the Node running this test, which must match its better-sqlite3 ABI.
  */
 export function runtimeNode(serverDir: string): string {
   const named = process.env.MC_E2E_NODE;

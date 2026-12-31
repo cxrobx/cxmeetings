@@ -39,12 +39,10 @@ function isAbort(error: unknown, signal: AbortSignal): boolean {
 }
 
 /**
- * Low-latency structured inference for live meeting features.
- *
- * Direct APIs are tried before the subscription CLI because process startup
- * and CLI session scheduling are too variable for an in-meeting deadline.
- * The entire chain shares one abort deadline; a slow fallback can never turn
- * an already-stale answer into a UI interruption.
+ * Low-latency structured inference for live features. Direct APIs come before the subscription
+ * CLI, whose startup is too variable for an in-meeting deadline.
+ * The whole chain shares one abort deadline, so a slow fallback can't turn a stale answer into a
+ * UI interruption.
  */
 export async function runLiveJson(request: LiveJsonRequest): Promise<LiveJsonResult> {
   const startedAt = Date.now();

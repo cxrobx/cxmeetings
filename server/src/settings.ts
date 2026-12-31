@@ -4,11 +4,9 @@ import { homedir } from 'node:os';
 import { duoHost } from './session/root.js';
 
 /**
- * User-tunable server settings, persisted to ~/.meeting-copilot/settings.json.
- *
- * Precedence per field: settings.json > env var (back-compat) > default.
- * Values are clamped on load AND on update so a hand-edited file can't put
- * the pipeline into a degenerate state (e.g. 0ms eval cadence).
+ * Persisted to ~/.meeting-copilot/settings.json. Precedence per field: settings.json > env var >
+ * default. Values are clamped on load AND update so a hand-edited file can't break the pipeline
+ * (e.g. 0ms eval cadence).
  */
 export interface CopilotSettings {
   /** Base intelligence eval cadence (backoff = 2× this). */

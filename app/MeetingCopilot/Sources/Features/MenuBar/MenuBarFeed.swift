@@ -46,10 +46,8 @@ private struct VaultLookEnvelope: Codable {
 
 // MARK: - Menu Bar Feed
 
-/// What the menu bar popover shows beyond SessionManager's own state: the
-/// recent sessions, the next invite, and a few seconds of level history per
-/// audio track. Fetches only when the popover opens and samples levels only
-/// while it is open and recording, so a closed popover costs nothing.
+/// Popover data beyond SessionManager's: recent sessions, next invite, level history. Fetches on
+/// open and samples only while open and recording, so closed costs nothing.
 @Observable
 @MainActor
 final class MenuBarFeed {

@@ -63,12 +63,9 @@ export function streamUrl(keyterms: string[], model = DEFAULT_MODEL): string {
 }
 
 /**
- * One live connection to Grok's streaming STT for one audio source.
- *
- * Emits `ready` once xAI sends `transcript.created`, `partial` for each
- * transcript event, and `closed` exactly once when the connection ends for any
- * reason (with the error, if there was one). Frames sent before `ready` are
- * dropped rather than queued: the caller's fallback covers that audio.
+ * One live Grok STT connection per audio source. Emits `ready` after xAI's `transcript.created`,
+ * `partial` per transcript event, and `closed` exactly once (with any error).
+ * Frames sent before `ready` are dropped, not queued: the caller's fallback covers that audio.
  */
 export class GrokStream extends EventEmitter {
   private socket: StreamSocket | null = null;

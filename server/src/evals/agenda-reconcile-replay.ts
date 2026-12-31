@@ -86,10 +86,8 @@ const MIN_NEW_WORDS = 5;
 // 10-call session 5% is zero events, and one tail call or one flap is noise
 // (gpt-6-luna's over-deadline count ran 2/4/6/6 of 64 across four replays).
 const TOLERANCE = 0.05;
-// Flapping is noisier than that in BOTH models. Set after measuring, not
-// before: six gpt-6-luna replays of the 09-21 Winslow call dropped 14–21 of
-// 63 (mean 26.5%) against gpt-5.6-terra's 17 — a 7-event spread run to run.
-// A gate inside the spread flips on dice; 10% of calls clears it.
+// Set after measuring: identical gpt-6-luna replays dropped 14–21 of 63, so a gate inside that
+// spread flips on dice; 10% of calls clears it.
 const FLAP_TOLERANCE = 0.1;
 
 interface Row { label: string; text: string; timestamp: number; wordCount: number }

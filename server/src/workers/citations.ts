@@ -1,14 +1,8 @@
 /**
- * Citations for research answers: every research path returns the same
- * `sources` shape, and every answer is checked for findings credited to a
+ * Every research path returns the same `sources` shape and is checked for findings credited to a
  * named source it never cited.
- *
- * Why the check exists: asked what a nonexistent 2025 Gartner study found,
- * Luna answered with a statistic credited to "the 2025 Gartner study" in
- * 5 runs out of 5, sourced to a vendor blog or to nothing. A prompt rule cut
- * that to ~2 in 8 but cannot make it zero. This check can, for the named
- * sources it knows: it costs no model call and no latency, and it runs on
- * the answer the user actually sees.
+ * Luna invented statistics for a nonexistent Gartner study and a prompt rule can't make that zero;
+ * this check catches the named sources it knows, with no model call.
  */
 
 export interface ResearchSource {
@@ -24,10 +18,8 @@ export interface UnverifiedAttribution {
 }
 
 /**
- * Research firms, publishers and institutions a meeting answer tends to
- * credit, with the domains their own publications live on. Add to this when
- * a real answer credits someone missing here — the eval's printed failures
- * are where those show up.
+ * Publishers that answers tend to credit, with the domains of their publications. Add one when a
+ * real answer credits someone missing (the eval's printed failures show these).
  */
 const NAMED_SOURCES: Array<{ name: string; pattern: RegExp; domains: string[] }> = [
   { name: 'Gartner', pattern: /\bGartner\b/, domains: ['gartner.com'] },
@@ -134,10 +126,8 @@ export function extractUrlSources(text: string, limit = 8): ResearchSource[] {
 }
 
 /**
- * The answer without a sources list the model wrote at its end. Deep research
- * (the `claude` CLI) usually ends with its own "Sources:" list, and the
- * card's footer then printed every source twice. The links survive: sources
- * are extracted before this runs, and the footer lists them.
+ * Strips the model's trailing "Sources:" list, which the footer would print twice. Links survive
+ * because sources are extracted before this runs.
  */
 export function stripSourceList(answer: string): string {
   const m = /\n(?:[ \t]*(?:#{1,6}[ \t]*)?(?:\*\*)?Sources?:?(?:\*\*)?:?[ \t]*\n)(?:[ \t]*(?:[-*]|\d+[.)]|\[\d+\])[ \t]+.*(?:\n|$)|[ \t]*\n)+\s*$/i.exec(answer);

@@ -44,13 +44,10 @@ interface RunResult {
   error?: string;
 }
 
-// `luna` = the shipping worker. `claude` = the same prompt through the
-// `claude` CLI with WebSearch/WebFetch (subscription, never the API — the CLI
-// child env has ANTHROPIC_API_KEY stripped), which is the only way a Claude
-// model can run this path here. It is a cold spawn per call because tool use
-// bypasses the warm session, so its latency is what production would get.
-// `deep` = the shipping deep-research worker (its own prompt and model,
-// MODEL_CONFIG.deepResearch), which is what COPILOT_SUGGESTED_RESEARCH=deep runs.
+// `luna` = shipping worker; `claude` = same prompt via the `claude` CLI with WebSearch/WebFetch
+// (subscription, ANTHROPIC_API_KEY stripped, cold spawn as in production);
+// `deep` = shipping deep-research worker (MODEL_CONFIG.deepResearch), what
+// COPILOT_SUGGESTED_RESEARCH=deep runs.
 type ProviderName = 'luna' | 'claude' | 'deep';
 
 interface Args {

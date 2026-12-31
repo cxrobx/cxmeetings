@@ -1,14 +1,9 @@
 import Foundation
 
-/// While a meeting is paused: when to remind, and when sound on the meeting
-/// track means the meeting is going on without us.
-///
-/// A forgotten pause looks exactly like the failure this app exists to
-/// prevent (a meeting with nothing transcribed), so a pause is never silent:
-/// a reminder every ten minutes, and an alert as soon as the meeting track
-/// carries speech-level sound for a few seconds. The meeting track is the
-/// process tap (system audio), not the room, so a fan or a cough doesn't
-/// count. Pure: the caller passes the clock and the per-second peaks.
+/// While paused: remind every ten minutes and alert when the meeting track carries speech-level
+/// sound, so a forgotten pause is never silent.
+/// The meeting track is system audio, so room noise doesn't count. Pure: the caller passes clock
+/// and peaks.
 struct PauseAlerts {
     enum Alert: Equatable {
         /// Still paused after this many minutes.

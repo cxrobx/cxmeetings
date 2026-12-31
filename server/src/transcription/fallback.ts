@@ -3,12 +3,9 @@ import type { TranscribeOptions, TranscriptionProvider, TranscriptionProviderInf
 const DEFAULT_COOLDOWN_MS = 60_000;
 
 /**
- * FallbackProvider — a cloud primary with the local backend behind it.
- *
- * A live meeting cannot lose transcription because a metered API hiccupped,
- * so a failed primary chunk is re-run on the local backend. After a failure
- * the primary is skipped for `cooldownMs`, so an outage costs one timeout,
- * not a 30 s stall on every chunk.
+ * A cloud primary with the local backend behind it: a failed chunk is re-run locally, then the
+ * primary is skipped for `cooldownMs`, so an outage costs one timeout, not a 30 s stall on every
+ * chunk.
  */
 export class FallbackProvider implements TranscriptionProvider {
   private skipPrimaryUntil = 0;

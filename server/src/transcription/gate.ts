@@ -1,19 +1,10 @@
 /**
- * Noise gate in front of the Grok stream: silence is billed ($0.20/hr per
- * channel, measured per sent audio second), so only speech is sent.
- *
- * Built so the first word is never clipped:
- *   - LOOKAHEAD: while closed, the last `preRollMs` of audio is kept and sent
- *     ahead of the frame that opened the gate, so a soft onset ("s", "f", "h")
- *     below the threshold still reaches Grok.
- *   - HOLD: mid-sentence pauses up to `holdMs` keep the gate open, so words
- *     around a breath are never cut.
- *   - CLOSE → finalize: Grok decides utterance ends from the audio it receives,
- *     so with nothing arriving it would glue the next utterance on. Closing
- *     tells the caller to send `finalize`.
- * Speech too quiet to open it (a whisper-level "yeah") is not transcribed.
- * Replaying three meetings put that at ~0.1% of words, below Grok's own
- * run-to-run variation; routing it to Parakeet instead mostly added duplicates.
+ * Noise gate before Grok, since silence is billed. Speech too quiet to open it is not transcribed
+ * (about 0.1% of words, and routing that to Parakeet mostly added duplicates).
+ * LOOKAHEAD: the last `preRollMs` is sent ahead of the opening frame, so soft onsets aren't
+ * clipped. HOLD: pauses up to `holdMs` keep it open.
+ * On close the caller must send `finalize`: Grok decides utterance ends from audio received, so it
+ * would otherwise glue the next utterance on.
  */
 
 export interface GateOptions {

@@ -84,10 +84,10 @@ export class IntelligenceEngine extends EventEmitter {
     | ((suggestion: ActionSuggestion) => void)
     | null = null;
   /**
-   * Streaming suggestion updates. Fires repeatedly as the Sonnet JSON streams
-   * in (final=null), then once more when parsing completes (final set, or
-   * done=true with final=null on parse failure so the consumer can drop the
-   * in-progress card). `id` is stable across one suggestion's updates.
+   * Fires repeatedly as the Sonnet JSON streams in (final=null), then once on completion: final
+   * set, or done=true with final=null on parse failure so the consumer can drop the in-progress
+   * card.
+   * `id` is stable across one suggestion's updates.
    */
   private partialSuggestionCallback:
     | ((update: { id: string; evidence: string; partial: PartialSuggestion; final: ActionSuggestion | null; done: boolean }) => void)
@@ -252,10 +252,9 @@ export class IntelligenceEngine extends EventEmitter {
     if (this.meetingContext.attendees) {
       contextParts.push(`Attendees: ${this.meetingContext.attendees}`);
     }
-    // Re-inject compressed history — compression summarizes >5-min-old
-    // segments before dropping them; without this the summary was written to
-    // SQLite and never read, so the eval window simply forgot the meeting's
-    // first half. Last 2 summaries ≈ the previous ~10 minutes.
+    // Re-inject compressed history: segments over 5 minutes old are summarized and dropped, so
+    // without this the eval window forgets the meeting's first half. The last 2 summaries cover
+    // about the previous 10 minutes.
     const recentSummaries = this.contextSummaries.slice(-2);
     if (recentSummaries.length > 0) {
       contextParts.push(
@@ -301,11 +300,8 @@ export class IntelligenceEngine extends EventEmitter {
       clearInterval(this.evalTimer);
     }
 
-    // No quiet-period backoff. This used to double the interval after 3
-    // non-actionable evals, which slowed the copilot down exactly when a moment
-    // was most likely to slip past unnoticed — a quiet stretch is not evidence
-    // that the next minute is quiet too. Missing a moment costs more than an
-    // ignored card, so the cadence stays flat.
+    // No quiet-period backoff: a quiet stretch is not evidence that the next minute is quiet too,
+    // and missing a moment costs more than an ignored card.
     this.evalTimer = setInterval(() => {
       this.scheduleEval();
     }, this.baseEvalIntervalMs);

@@ -1,20 +1,12 @@
 import { isRefusal, written } from '../refusal.js';
 
 /**
- * Which of a stored meeting's actions the replay shows.
- *
- * A meeting keeps two kinds of summary. The rolling one (`params._rolling`) is
- * rewritten in place every couple of minutes while the meeting runs; session.stop
- * then writes the end-of-meeting summary from the full transcript. Both rows are
- * saved — the rolling one so it survives a reload mid-meeting — so a replay read
- * straight from the table showed the same summary twice.
- *
- * The rolling card is a draft of the end-of-meeting one, so it is hidden once
- * that summary COMPLETED. When it failed or was cancelled (the stop grace
- * window, the worker queue), the rolling card is the only full summary there
- * is, and it stays. The same goes for a final one with nothing to read in it,
- * such as the plan's limit message, and that one is hidden instead. A summary asked for mid-meeting doesn't count: it can be
- * scoped to the recent discussion, and it predates the meeting's end.
+ * A meeting saves both the rolling summary (`params._rolling`, a draft) and the end-of-meeting
+ * one, so replay hides the rolling card once the final one COMPLETED with something to read.
+ * If the final failed or was cancelled, the rolling card stays; a final with nothing to read (such
+ * as the plan's limit message) is hidden instead.
+ * A summary asked for mid-meeting doesn't count: it can be scoped to the recent discussion and
+ * predates the end.
  */
 
 /**

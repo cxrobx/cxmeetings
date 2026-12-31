@@ -1,18 +1,8 @@
 /**
- * OpenAI's own spend limit, seen from here.
- *
- * The per-session budget (`budget.ts`) counts what this server spends. The
- * project's spend limit lives on OpenAI's side and can be used up by anything
- * that shares the key, so the first sign is a 429 "insufficient_quota". On
- * 2026-12-04 a 35-minute meeting made 230 such calls: every lane tried OpenAI,
- * failed and fell back, one call at a time, and triage flapped every two
- * minutes.
- *
- * One quota error now takes OpenAI out for the whole server
- * (`isOpenAiApiAvailable()` reports false), so every lane goes straight to the
- * subscription CLI. The block lapses after `retryMs` and the next call is the
- * probe: a success clears it, another quota error blocks again. A new meeting
- * always probes first (`resetOpenAiQuota`).
+ * OpenAI's own spend limit (shared key) shows first as a 429 "insufficient_quota". One takes
+ * OpenAI out server-wide so every lane goes straight to the CLI.
+ * The block lapses after `retryMs` and the next call probes; a new meeting always probes
+ * (`resetOpenAiQuota`).
  */
 
 const DEFAULT_RETRY_MS = 5 * 60_000;

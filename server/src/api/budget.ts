@@ -10,10 +10,8 @@ export class LlmBudgetExceededError extends Error {
 }
 
 /**
- * A runaway-loop pause, not a lockout: the per-minute window is full, and the
- * next call after it drains goes through. Subclasses the budget error so every
- * caller that skips a tick on the budget (rather than failing over to another
- * provider, or disabling the API for two minutes) does the same here.
+ * A runaway-loop pause, not a lockout: calls resume once the per-minute window drains.
+ * Subclasses the budget error so callers skip the tick rather than fail over or disable the API.
  */
 export class LlmRateLimitedError extends LlmBudgetExceededError {
   override readonly code = 'LLM_RATE_LIMITED';
@@ -26,28 +24,16 @@ function envLimit(name: string, fallback: number): number {
   return Number.isFinite(n) && n > 0 ? n : fallback;
 }
 
-// ─── The one lifetime stop: dollars ─────────────────────────────────────────
-//
-// Only dollars end a session's AI. Request and token counts used to be
-// lifetime ceilings too, and each became the binding stop in turn — the named
-// class is "a non-dollar ceiling binds before the dollar one":
-//   2026-07-31  tokens 300k/300k at minute 8 of 50, $0.32 spent.
-//   2026-09-14  requests 500/500 at minute 32 of 38.
-//   2026-09-21  requests 500/500 at minute 26 of 33, ~$0.68 spent.
-// The 2M token ceiling that replaced 300k assumed ~6k tokens/min; the 09-21
-// call ran ~36k/min, so it would have stopped that meeting at minute ~55.
-// Both remain available as opt-in lifetime caps, and default to off.
+// The one lifetime stop is dollars. Request and token caps each bound first and ended meetings
+// early ("a non-dollar ceiling binds before the dollar one");
+// both remain opt-in and default to off.
 const maxDollars = envLimit('COPILOT_MAX_LLM_DOLLARS_PER_SESSION', 10);
 const maxRequests = envLimit('COPILOT_MAX_LLM_REQUESTS_PER_SESSION', Infinity);
 const maxTokens = envLimit('COPILOT_MAX_LLM_TOKENS_PER_SESSION', Infinity);
 
-// Runaway detection: a one-minute window
-//
-// What the count ceilings were really for is catching a loop, and a loop is a
-// RATE. Measured on real meetings: 15–17 requests/min median, 36 peak; 31–43k
-// tokens/min median, 153k peak. The windows sit ~7x and ~13x above those
-// peaks, so they never touch a meeting, and a loop is capped at that rate
-// while the dollar ceiling does the stopping.
+// Runaway detection is a RATE: one-minute windows ~7x and ~13x above measured peaks (36
+// requests/min, 153k tokens/min),
+// so they never touch a meeting, while the dollar ceiling does the stopping.
 const maxRequestsPerMinute = envLimit('COPILOT_MAX_LLM_REQUESTS_PER_MINUTE', 240);
 const maxTokensPerMinute = envLimit('COPILOT_MAX_LLM_TOKENS_PER_MINUTE', 2_000_000);
 const WINDOW_MS = 60_000;
@@ -58,11 +44,9 @@ let estimatedDollars = 0;
 let recentRequests: number[] = [];
 let recentTokens: Array<{ at: number; tokens: number }> = [];
 
-// One-shot lockout reporting. The 2026-07-31 session logged the same budget
-// error 726 times while the dashboard showed nothing a user could act on, so
-// the handler fires exactly once per session and the caller is expected to say
-// something durable rather than emit another transient error toast. A rate
-// pause is not a lockout and never fires it.
+// Fires exactly once per session, so the caller should say something durable instead of repeating
+// transient toasts.
+// A rate pause never fires it.
 let onExceeded: ((limit: string) => void) | null = null;
 let reportedExceeded = false;
 
@@ -90,12 +74,8 @@ function tokensLastMinute(): number {
 }
 
 /**
- * Which lifetime ceiling (if any) is exhausted.
- *
- * Returns a human-readable `name current/max` string rather than a bare enum so
- * the number lands in the log and the dashboard. Diagnosing the 2026-07-31
- * lockout required querying /debug precisely because the error said only
- * "Per-session LLM budget reached".
+ * Which lifetime ceiling is exhausted, as `name current/max` text so the number reaches the log
+ * and dashboard.
  */
 function exceededLimit(): string | null {
   if (estimatedDollars >= maxDollars) {

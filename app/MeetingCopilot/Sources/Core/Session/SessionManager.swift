@@ -81,10 +81,8 @@ final class SessionManager {
     /// The capture watchdog's latest warning (a track gone silent), shown in
     /// the menu bar's live card until the session ends.
     var captureWarning: String? = nil
-    /// Your side is not being heard right now, by either watchdog: the app's
-    /// own (AudioCaptureManager) or the server's, on the frames it actually
-    /// receives. Drives the menu bar's NO MIC label and the notification;
-    /// clears when both say the mic is back.
+    /// Your side is not heard, per either the app's watchdog or the server's. Drives the NO MIC
+    /// label and notification; clears when both say it is back.
     var micDead: Bool { micDeadByApp || micDeadByServer }
     private(set) var micDeadByApp = false
     private(set) var micDeadByServer = false
@@ -106,10 +104,9 @@ final class SessionManager {
         }
     }
 
-    /// The live meeting is paused (server/src/session/pause.ts): capture keeps
-    /// running so Resume is instant, but nothing is sent. The server's
-    /// `session.paused` is the truth; a press here sets it at once so no
-    /// frame goes out while the message is on its way.
+    /// Paused (server/src/session/pause.ts): capture keeps running for instant Resume but nothing
+    /// is sent. The server's `session.paused` is the truth;
+    /// a press sets it at once so no frame goes out meanwhile.
     private(set) var isPaused = false
     /// When the current pause began (nil while running).
     private(set) var pausedAt: Date? = nil
@@ -211,12 +208,10 @@ final class SessionManager {
         }
     }
 
-    /// Start a session initiated from the embedded web UI.
-    /// The web form collects title/agenda/context AND the per-session consent
-    /// affirmation (architecture invariant #3) — native enforces it here so a
-    /// stale/modified page can't start capture without it. `consent == nil`
-    /// (older dashboard without the checkbox) is allowed with a log during
-    /// the transition; tighten to refuse once no pre-checkbox pages remain.
+    /// Web-initiated start. The consent affirmation (invariant #3) is enforced natively so a stale
+    /// or modified page can't start capture without it.
+    /// `consent == nil` (older dashboard) is allowed with a log during the transition; tighten to
+    /// refuse once no old pages remain.
     func startSessionFromWeb(title: String, agenda: String, attendees: String, projectNames: [String], contextPaths: [String], consent: Bool?) {
         guard serverReady else {
             surfaceError("Server not ready yet.")
@@ -370,10 +365,8 @@ final class SessionManager {
                     }
                 },
                 onCaptureWarning: { [weak self] message in
-                    // Surface, don't degrade: one dead track still leaves the
-                    // other one transcribing, so the meeting should keep
-                    // running. The user just needs to know a track is silent
-                    // while they can still do something about it.
+                    // Surface, don't degrade: one dead track leaves the other transcribing, so
+                    // keep the meeting running but tell the user while they can act.
                     Task { @MainActor in
                         appLog("[Session] Capture warning: \(message)")
                         self?.captureWarning = message
@@ -472,16 +465,11 @@ final class SessionManager {
             return failStop(source: source, reason: "not connected to the server")
         }
 
-        // CRITICAL ORDERING: state must stay .live until the VAD flush
-        // chunks finish sending. The onChunk Task only forwards when
-        // state == .live; transitioning to .ending first would drop the
-        // trailing utterance. Order is:
-        //   1. Collect flushed chunks (syncs on VAD emitter queues)
-        //   2. Serially await webSocketClient.send for each
-        //   3. Send audio.flush — tells server to await transcription.flushPending
-        //   4. Send session.stop — only now is the stop real
-        //   5. Flip state to .ending and stop capture
-        //   6. Wait for the server's archived broadcast → finalize
+        // CRITICAL ORDERING: state must stay .live until the VAD flush chunks are sent, or
+        // `.ending` drops the trailing utterance:
+        //    collect chunks, 2. await each webSocketClient.send, 3. send audio.flush, 4. send
+        // 1. session.stop,
+        // 5. flip to .ending and stop capture, 6. wait for the archived broadcast, then finalize.
         let flushedChunks = audioCaptureManager.flushPendingAudio()
         for (wav, chunkSource, meta) in flushedChunks {
             let base64 = wav.base64EncodedString()
@@ -708,10 +696,8 @@ final class SessionManager {
     /// WebDashboardView). Nil until the web panel has been created.
     var runDashboardJS: ((String) -> Void)?
 
-    /// Menu bar → dashboard: `start`, `invite <uid>`, `session <id>`,
-    /// `history`, `settings`. The page's `window.__copilotMenubar` owns the
-    /// details — it waits for the start form, and leaves a past-session view
-    /// first when the command needs the live dashboard.
+    /// Menu bar to dashboard commands: `start`, `invite <uid>`, `session <id>`, `history`,
+    /// `settings`; the page's `window.__copilotMenubar` handles the details.
     func runDashboardCommand(_ command: String, _ argument: String? = nil) {
         let args: [Any] = [command, argument ?? NSNull()]
         guard let data = try? JSONSerialization.data(withJSONObject: args),
@@ -721,11 +707,9 @@ final class SessionManager {
         runDashboardJS?(js)
     }
 
-    /// The menu bar's Ask box: a question for the meeting chat, answered with
-    /// the whole meeting as context (the typed question is the approval). The
-    /// answer comes back as chat.message, shows in the popover, and the
-    /// dashboard's Chat drawer keeps the thread. Returns false when the socket
-    /// is down.
+    /// The menu bar's Ask: a chat question with the whole meeting as context (typing it is the
+    /// approval). The answer arrives as chat.message.
+    /// Returns false when the socket is down.
     func askCopilot(_ question: String) async -> Bool {
         let prompt = question.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !prompt.isEmpty, state == .live || state == .degraded else { return false }
@@ -739,10 +723,9 @@ final class SessionManager {
         }
     }
 
-    /// ⌃⌥1/2/3: one of the coach's questions, sent straight to the server so
-    /// it works with the dashboard hidden. The server echoes ask.state to
-    /// every client, so the dashboard's button shows the same progress.
-    /// Returns false when no meeting is live or the socket is down.
+    /// ⌃⌥1/2/3 questions go straight to the server, so they work with the dashboard hidden;
+    /// ask.state echoes to every client.
+    /// Returns false with no live meeting or socket.
     func askCoach(_ ask: CoachHotkeys.Ask) async -> Bool {
         guard state == .live || state == .degraded else { return false }
         let message: ClientMessage
@@ -857,10 +840,8 @@ final class SessionManager {
     private func handleServerMessage(_ message: ServerMessage) {
         switch message {
         case .transcriptUpdate(let segment):
-            // The server's transcript stitcher emits the same stable id
-            // repeatedly as an open sentence grows in place, then once more
-            // when it closes. Replace the existing row instead of appending a
-            // duplicate fragment, adjusting the running word count by the delta.
+            // The server's stitcher re-emits the same stable id as a sentence grows and closes, so
+            // replace the row and adjust the word count by the delta.
             if let idx = transcriptSegments.firstIndex(where: { $0.id == segment.id }) {
                 totalWordCount += segment.wordCount - transcriptSegments[idx].wordCount
                 transcriptSegments[idx] = segment

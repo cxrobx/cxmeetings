@@ -3,19 +3,11 @@ import SwiftUI
 
 // MARK: - Menu Bar Theme
 
-/// The popover's palette. Two sources, the same two the dashboard has:
-///
-/// - **vault** — the Obsidian vault's palette as Onyx derives it, read from
-///   `GET /present/vault-look` (`tokens`, already mapped into the dashboard's
-///   token names by `present/vault-look.ts`). Worn while "Match vault
-///   appearance" is on. Flat and opaque, like the vault itself.
-/// - **cx** — the CX family palette CXNotes wears, over the window's glass.
-///   The fallback whenever the switch is off, Onyx is down and nothing is
-///   cached, or a token fails to parse.
-///
-/// As on the dashboard, the vault only overrides surfaces, text, lines, the
-/// accent and the font. The status colours and the record red stay the
-/// app's own, picked by the vault's light/dark mode.
+/// Two palettes, as on the dashboard: **vault** (from `GET /present/vault-look`, while "Match vault
+/// appearance" is on) and **cx**, the fallback when off, Onyx is down with nothing cached, or a
+/// token fails to parse.
+/// The vault overrides only surfaces, text, lines, accent and font; status colours and record red
+/// stay the app's own.
 struct MenuBarTheme: Equatable {
     var isDark: Bool
     /// Glass (CX) paints its surfaces translucent over the window material;
@@ -162,11 +154,8 @@ extension MenuBarTheme {
             input: input,
             border: border,
             borderSubtle: borderSubtle,
-            // The vault's inks step much further apart than CXNotes' four
-            // (196/152/106/79 against 255/222/182/150), so the popover's
-            // in-between steps are mixed from them: body text stays near the
-            // ink, and the 10.5pt meta lines never drop to the faint step,
-            // which the vault keeps for disabled text.
+            // The vault's inks step much further apart than CXNotes', so in-between steps are
+            // mixed; 10.5pt meta lines never use the faint step, which is for disabled text.
             textPrimary: Color(rgb: ink),
             textSecondary: Color(rgb: mix(ink, secondary, 0.4)),
             textMuted: Color(rgb: secondary),

@@ -9,16 +9,10 @@ import ObjCExceptionBridge
 
 // MARK: - Audio Chunk Metadata
 
-/// Metadata attached to every emitted audio chunk so the server can measure
-/// true end-to-end latency (`captureEndedAt → transcript.broadcast`) and
-/// detect out-of-order delivery. Emitted alongside the WAV buffer.
-///
-/// `isContinuation` is true when the emitter is carrying audio shared with
-/// the previous chunk — always true for fixed-timer overlap (every chunk
-/// after the first), true for the VAD path only when a continuous
-/// speaker hit the 6s cap and we carried 500 ms forward. Server-side
-/// dedup runs only on continuation chunks so legitimate repeated
-/// phrases across non-adjacent utterances aren't mis-trimmed.
+/// Metadata on each audio chunk for measuring end-to-end latency and detecting out-of-order
+/// delivery.
+/// `isContinuation` marks audio shared with the previous chunk; the server dedups only those, so
+/// repeated phrases elsewhere aren't mis-trimmed.
 struct AudioChunkMeta: Sendable {
     let chunkId: String = UUID().uuidString
     let audioDurationSec: Double
@@ -79,12 +73,9 @@ final class AudioCaptureManager: NSObject {
 
     private var micPCMBuffer = Data()
     private var meetingPCMBuffer = Data()
-    // Wall-clock timestamp of the oldest sample currently sitting in each
-    // buffer. Updated on append (only when the buffer was empty) and advanced
-    // by (bytesPerChunk - overlapBytes) after each emit. This is what makes
-    // captureStartedAt / captureEndedAt reflect the ACTUAL audio time, not
-    // the timer-fire time — which would undercount e2e latency by up to
-    // one chunk's worth (3–4s) depending on buffer backlog.
+    // Wall-clock time of the oldest sample in each buffer, so captureStartedAt / captureEndedAt
+    // reflect ACTUAL audio time, not timer-fire time,
+    // which would undercount e2e latency.
     private var micBufferAudioStart: Date?
     private var meetingBufferAudioStart: Date?
     private static let bytesPerSecond: Double = Double(sampleRate) * Double(channelCount) * Double(bitsPerSample) / 8.0
@@ -117,30 +108,21 @@ final class AudioCaptureManager: NSObject {
     // AppSettings.streamAudioFrames is off; the VAD chunks flow either way.
     private var frameStreamer: AudioFrameStreamer?
 
-    // Input device-change handling. HAL property listener fires on the main
-    // queue; AirPods (re)connect typically emits 3-5 events in <100ms, so we
-    // debounce so the actual mic restart only runs once per route change.
-    // Cancelled by stopCapture() so it can never fire after teardown.
+    // AirPods (re)connect emits several device-change events at once, so debounce the mic restart.
+    // Cancelled by stopCapture().
     private var pendingMicRestart: DispatchWorkItem?
     private static let micRestartDebounce: TimeInterval = 0.35
     private static let micRestartMaxRetries: Int = 3
     private static let micRestartInitialBackoffMs: Int = 200
 
-    // AVAudioEngine stops itself when the audio configuration changes under
-    // it (AirPods renegotiating HFP, a sample-rate change) and posts
-    // AVAudioEngineConfigurationChange. Nothing restarts it for us: on
-    // 2026-09-25 the mic went quiet 28 s into a meeting with no device-change
-    // event, and the rest of Chris's side was lost. Registered per engine.
+    // AVAudioEngine stops itself on a configuration change (AirPods HFP, sample rate) and nothing
+    // restarts it, so observe AVAudioEngineConfigurationChange. Registered per engine.
     private var engineConfigObserver: NSObjectProtocol?
 
-    // Every AVAudioEngine is built, started, stopped and released on
-    // `micQueue`, never on the main thread. On 2026-10-02 the main thread
-    // released the old engine during a watchdog restart while Core Audio's
-    // HAL listener thread was disposing a converter for the AirPods' call-end
-    // format change; each waited on the other inside Core Audio and the whole
-    // app froze (dashboard, menu bar, Stop) until it was force-quit. Now a
-    // stuck Core Audio call parks one thread, and after `micOpTimeoutSec` the
-    // queue is abandoned for a fresh one. The main thread never waits on it.
+    // Every AVAudioEngine is built, started, stopped and released on `micQueue`, never the main
+    // thread: Core Audio can deadlock and froze the whole app.
+    // A stuck call is abandoned after `micOpTimeoutSec` with a fresh queue; the main thread never
+    // waits on it.
     @ObservationIgnored private var micQueue = AudioCaptureManager.makeMicQueue()
     /// Bumped by every mic open and by close; a result for an older number is
     /// torn down instead of applied. Main thread only, like `micOpInFlight`.
@@ -148,17 +130,12 @@ final class AudioCaptureManager: NSObject {
     @ObservationIgnored private var micOpInFlight = false
     @ObservationIgnored private var abandonedMicQueues = 0
     static let micOpTimeoutSec: TimeInterval = 8.0
-    /// Set when the pinned mic would not start and the system default did.
-    /// Restarts for the rest of the session go straight to the default: on
-    /// 2026-10-07 every AirPods configuration change restarted the mic, each
-    /// restart tried the built-in mic first (-10868 while the AirPods were in
-    /// a call), fell back, and the AirPods renegotiated again, a loop every
-    /// 1-2 s until a restart hung in Core Audio. Cleared by `stopCapture`.
+    /// Set when the pinned mic failed and the system default started; later restarts go straight to
+    /// the default, or AirPods renegotiate in a loop.
+    /// Cleared by `stopCapture`.
     @ObservationIgnored private var micFallbackForSession = false
-    /// How long a meeting-track start (process tap, ScreenCaptureKit) may
-    /// take before it counts as stuck. On 2026-10-07 `AudioDeviceStart` never
-    /// returned, likely behind a mic thread already stuck in Core Audio, and
-    /// the session sat in priming for good, ignoring every Start.
+    /// How long a meeting-track start may take before it counts as stuck: `AudioDeviceStart` can
+    /// never return, leaving the session in priming for good.
     static let meetingStartTimeoutSec: TimeInterval = 10.0
     /// Waits before the 2nd and 3rd attempt at the session's first mic open.
     static let micStartRetryDelaysNs: [UInt64] = [500_000_000, 1_000_000_000]
@@ -174,11 +151,8 @@ final class AudioCaptureManager: NSObject {
         DispatchQueue(label: "com.meetingcopilot.mic-engine", qos: .userInitiated)
     }
 
-    /// Resolve the bundled / user-installed Silero VAD model path. Same
-    /// resolution order as `ProcessSupervisor.vadModelPath`: bundle →
-    /// user. Returns nil if neither exists or both are too small to be
-    /// real (guards against the HF 404 body that previously made it
-    /// into the model dir).
+    /// Silero VAD model path: bundle, then user. Nil if neither exists or both are too small to be
+    /// real (an HF 404 body once got into the model dir).
     private static func resolveVADModelPath() -> String? {
         let candidates = [
             Bundle.main.resourcePath.map { "\($0)/models/ggml-silero-v5.1.2.bin" },
@@ -194,10 +168,8 @@ final class AudioCaptureManager: NSObject {
         return nil
     }
 
-    // Lazy AVAudioConverter cache held by the mic tap closure. Rebuilt only
-    // when buffer.format changes (e.g. device flips mid-stream). Lives in a
-    // class so the escaping closure can mutate it without capture-by-value
-    // pitfalls. Single-threaded access: the audio I/O thread.
+    // AVAudioConverter cache for the mic tap closure, rebuilt only when buffer.format changes.
+    // Single-threaded: the audio I/O thread.
     fileprivate final class MicConverterBox {
         var converter: AVAudioConverter?
         var inputFormat: AVAudioFormat?
@@ -205,13 +177,9 @@ final class AudioCaptureManager: NSObject {
 
     // MARK: - Capture Health Watchdog State
 
-    // `engine.start()` and `stream.startCapture()` both return successfully
-    // even when the underlying tap never delivers a single buffer. That is
-    // exactly how the 2026-07-31 session recorded a whole meeting with a dead
-    // mic and no warning anywhere: `mic started` logged, then zero tap
-    // callbacks for 100s. The counters below plus `checkCaptureHealth()` turn
-    // that silent failure into a visible one — and, for the mic, into an
-    // automatic restart attempt.
+    // `engine.start()` and `stream.startCapture()` can succeed while the tap never delivers a
+    // buffer. These counters plus `checkCaptureHealth()`
+    // make that visible and, for the mic, trigger a restart.
     private let captureHealth = CaptureHealth()
     /// Buffers (and non-zero buffers) per track since capture started: what
     /// the capture self-test reports (CaptureSelfTest).
@@ -250,11 +218,8 @@ final class AudioCaptureManager: NSObject {
     /// thread. A paused meeting listens to it (PauseAlerts).
     var onMeetingPeakSecond: ((Float) -> Void)?
 
-    /// How long to wait for the mic tap's FIRST buffer before treating the
-    /// engine as dead. AVAudioEngine legitimately takes a beat to spin up
-    /// (AirPods HFP negotiation is the slow case on this hardware), so this is
-    /// deliberately generous — a false positive costs only a needless restart,
-    /// while too short a window is the bug notes4chris just had to fix.
+    /// Wait for the mic tap's FIRST buffer before calling the engine dead. Generous (AirPods HFP is
+    /// slow): a needless restart is cheaper than a too-short window.
     private static let micFirstBufferGraceSec: TimeInterval = 8.0
     /// Automatic restart attempts before we stop trying and just warn.
     private static let micWatchdogMaxRestarts: Int = 2
@@ -272,10 +237,8 @@ final class AudioCaptureManager: NSObject {
     private static let micPersistentRetrySec: TimeInterval = 30.0
     private static let healthPollIntervalSec: TimeInterval = 1.0
 
-    /// Output-device name fragments that indicate a virtual / aggregate
-    /// device. These are the usual cause of ScreenCaptureKit handing back
-    /// valid-sized buffers full of zeros (gotcha #12), so both the start-up
-    /// snapshot and the silence watchdog flag them.
+    /// Virtual or aggregate output-device name fragments: the usual cause of ScreenCaptureKit
+    /// returning all-zero buffers (gotcha #12).
     private static let virtualOutputTokens = [
         "BlackHole", "Loopback", "Aggregate", "Multi-Output", "Zoom", "Muse", "Pro Tools"
     ]
@@ -384,13 +347,9 @@ final class AudioCaptureManager: NSObject {
 
     // MARK: - Flush Pending Audio
 
-    /// Collect any in-flight VAD-buffered partial utterances. Returns an
-    /// array so SessionManager can serially `await` each WebSocket send
-    /// BEFORE transitioning state to `.ending` (after which onChunk
-    /// would drop sends). The fire-and-forget Task path in onChunk is
-    /// fine for ingest-time chunks but creates a race on stop.
-    ///
-    /// No-op (empty array) when the fixed-timer path is active.
+    /// In-flight VAD partial utterances, returned so SessionManager can `await` each send BEFORE
+    /// `.ending` (after which onChunk drops them).
+    /// Empty when the fixed-timer path is active.
     func flushPendingAudio() -> [(Data, TranscriptSegment.AudioSource, AudioChunkMeta)] {
         var out: [(Data, TranscriptSegment.AudioSource, AudioChunkMeta)] = []
         if let chunk = micEmitter?.flush() {
@@ -447,13 +406,9 @@ final class AudioCaptureManager: NSObject {
         }
         systemAudioDelegate = nil
 
-        // Stop microphone. Both removeTap AND engine.stop can raise an
-        // NSException when AVAudioEngine is wedged (mid-device-change,
-        // certain aggregate-device teardowns). The route-change restart
-        // path below already wraps these; the user-initiated stop path
-        // MUST guard them too or it'll abort the process on stop. See
-        // gotcha #18 and ObjCExceptionBridge usage elsewhere in this file.
-        // Off the main thread like every other engine teardown (see `micQueue`).
+        // Both removeTap AND engine.stop can raise an NSException when AVAudioEngine is wedged;
+        // guard them or stop aborts the process (gotcha #18).
+        // Off the main thread like every engine teardown (see `micQueue`).
         await MainActor.run {
             self.closeMic()
             self.micFallbackForSession = false
@@ -486,10 +441,8 @@ final class AudioCaptureManager: NSObject {
 
     // MARK: - Degraded Mode
 
-    /// Buffer a chunk during degraded mode for later replay.
-    /// Capped by summed audio duration (not chunk count) — VAD chunks are
-    /// variable-length, so a count-based cap would over- or under-retain
-    /// depending on speaker cadence.
+    /// Buffer a chunk in degraded mode for replay, capped by summed audio duration because VAD
+    /// chunks are variable-length.
     func bufferDegradedChunk(_ data: Data, source: TranscriptSegment.AudioSource, meta: AudioChunkMeta) {
         bufferLock.lock()
         degradedBuffer.append((data, source, meta))
@@ -514,10 +467,8 @@ final class AudioCaptureManager: NSObject {
 
     // MARK: - Meeting Audio
 
-    /// Start the meeting track on the configured backend. The process tap is
-    /// the default because it is the only path that hears phone and FaceTime
-    /// calls (gotcha #20); any failure to start it falls back to
-    /// ScreenCaptureKit rather than failing the session.
+    /// The process tap is the default because only it hears phone and FaceTime calls (gotcha #20);
+    /// a failed start falls back to ScreenCaptureKit.
     private func startMeetingAudioCapture() async throws {
         meetingPeakWindow = 0.0
         meetingPeakLastFlush = Date()
@@ -551,12 +502,9 @@ final class AudioCaptureManager: NSObject {
         let tap = SystemAudioTap { [weak self] samples, peak in
             self?.ingestMeetingSamples(samples, int16: nil, peak: peak)
         }
-        // AudioDeviceStart blocks while macOS shows the first-run System
-        // Audio Recording prompt, so keep it off the caller's thread. It can
-        // also block forever on a wedged Core Audio, so it is bounded: a
-        // timeout falls back to ScreenCaptureKit, and a start that finishes
-        // late is stopped. (A first-run prompt left open past the timeout
-        // costs that one session the tap; the grant still lands.)
+        // AudioDeviceStart blocks during the first-run permission prompt and can block forever, so
+        // it runs off-thread and bounded:
+        // a timeout falls back to ScreenCaptureKit, and a late start is stopped.
         try await Self.boundedStart(Self.meetingStartTimeoutSec, what: "process tap", start: { done in
             DispatchQueue.global(qos: .userInitiated).async {
                 old?.stop()
@@ -566,11 +514,10 @@ final class AudioCaptureManager: NSObject {
         return tap
     }
 
-    /// Single sink for meeting-track samples from either backend: feeds the
-    /// VAD emitter (or the fixed-timer Int16 buffer), the health counters, the
-    /// per-second peak log, and the level meter. Called on the live backend's
-    /// capture thread. `int16` is ScreenCaptureKit's precomputed quantization;
-    /// the tap passes nil and it is computed only if the timer path needs it.
+    /// Single sink for meeting-track samples from either backend, on the live backend's capture
+    /// thread.
+    /// `int16` is ScreenCaptureKit's quantization; the tap passes nil and it is computed only if
+    /// the timer path needs it.
     private func ingestMeetingSamples(_ heard: [Float], int16: Data?, peak heardPeak: Float) {
         // The watchdog's own test tone is not part of the meeting.
         let blank = toneMask.shouldBlank(peak: heardPeak)
@@ -621,10 +568,9 @@ final class AudioCaptureManager: NSObject {
     // MARK: - System Audio (ScreenCaptureKit)
 
     private func startSystemAudioCapture() async throws {
-        // Menubar apps (LSUIElement=true) need to be activated to reliably show
-        // the Screen Recording permission prompt. `CGRequestScreenCaptureAccess`
-        // returns synchronously with the current status AND triggers the dialog
-        // if no decision has been recorded yet.
+        // Menubar apps (LSUIElement=true) must be activated to reliably show the Screen Recording
+        // prompt.
+        // `CGRequestScreenCaptureAccess` returns the status and triggers the dialog if undecided.
         if !CGPreflightScreenCaptureAccess() {
             await MainActor.run {
                 NSApp.activate(ignoringOtherApps: true)
@@ -643,12 +589,9 @@ final class AudioCaptureManager: NSObject {
             throw AudioCaptureError.noDisplayFound
         }
 
-        // Two filter shapes produce different internal audio paths on macOS 14.x.
-        // The display-scoped excluding-empty form goes through the display's
-        // audio mix; the `including: apps` form taps per-app audio directly.
-        // When something else (Rogue Amoeba ARK/ACE, BlackHole aggregate, etc.)
-        // has claimed the display audio bus, the first form yields silent
-        // frames but the per-app form still works. We prefer the per-app form.
+        // Prefer the per-app `including: apps` filter: when another tool (ARK/ACE, BlackHole
+        // aggregate) claims the display audio bus,
+        // the display-scoped filter yields silence but per-app still works.
         let ownPid = ProcessInfo.processInfo.processIdentifier
         let capturedApps = content.applications.filter { $0.processID != ownPid }
         let filter = SCContentFilter(
@@ -705,10 +648,9 @@ final class AudioCaptureManager: NSObject {
         let hardwareFormat: AVAudioFormat
     }
 
-    /// Run a Core Audio start that may never answer, and give up after
-    /// `timeout` with `.meetingAudioStuck`. `start` must call its completion
-    /// exactly once, on any thread. A success that arrives after the timeout
-    /// goes to `onLate` so the caller can undo it.
+    /// Run a Core Audio start that may never answer, giving up after `timeout` with
+    /// `.meetingAudioStuck`.
+    /// `start` must call completion exactly once; a late success goes to `onLate` to be undone.
     static func boundedStart<T>(
         _ timeout: TimeInterval,
         what: String,
@@ -740,11 +682,9 @@ final class AudioCaptureManager: NSObject {
         }
     }
 
-    /// The session's first mic open. Retries twice (0.5 s, then 1 s) on a
-    /// plain failure: on 2026-10-07 both the built-in and the AirPods mic
-    /// refused to start (-10868) for a moment while the AirPods were going
-    /// into call mode, and one failed attempt aborted the whole session. A
-    /// stuck open is not retried; it has already waited `micOpTimeoutSec`.
+    /// The first mic open retries twice (0.5 s, then 1 s): mics can briefly refuse to start
+    /// (-10868) while AirPods enter call mode.
+    /// A stuck open is not retried; it already waited `micOpTimeoutSec`.
     func openMicForStart() async throws {
         var attempt = 0
         while true {
@@ -767,10 +707,9 @@ final class AudioCaptureManager: NSObject {
         }
     }
 
-    /// Open (or reopen) the mic on `micQueue`: release the old engine there,
-    /// start a new one, then apply it here on the main thread. Must be called
-    /// on the main thread; `completion` runs there. Fails with
-    /// `.microphoneStuck` after `timeout` if Core Audio never answers.
+    /// Open or reopen the mic on `micQueue`, then apply it on the main thread. Must be called on
+    /// the main thread; `completion` runs there.
+    /// Fails with `.microphoneStuck` after `timeout`.
     func openMic(timeout: TimeInterval = AudioCaptureManager.micOpTimeoutSec,
                  completion: @escaping (Result<Void, Error>) -> Void) {
         dispatchPrecondition(condition: .onQueue(.main))
@@ -839,10 +778,8 @@ final class AudioCaptureManager: NSObject {
         }
     }
 
-    /// Stop an engine and drop it. Runs on `micQueue`: both calls, and the
-    /// release itself, can wait on Core Audio (the 2026-10-02 freeze was in
-    /// `-[AVAudioEngine dealloc]`). Either can also raise an NSException when
-    /// the engine is wedged (gotcha #18).
+    /// Runs on `micQueue`: stop, and even release (`-[AVAudioEngine dealloc]`), can wait on Core
+    /// Audio, and either can raise an NSException when wedged (gotcha #18).
     private static func tearDown(_ engine: AVAudioEngine) {
         try? ObjCExceptionBridge.catching { engine.inputNode.removeTap(onBus: 0) }
         try? ObjCExceptionBridge.catching { engine.stop() }
@@ -906,11 +843,8 @@ final class AudioCaptureManager: NSObject {
             interleaved: false
         )!
 
-        // Validate the input bus has a usable format before installing a tap.
-        // During input-device transitions (AirPods (re)connect, default-input
-        // switch, USB mic plug/unplug) CoreAudio can briefly report a
-        // zero-sample-rate / zero-channel format. Throwing here lets the
-        // debounced restart path retry once the bus settles.
+        // During input-device transitions CoreAudio can report a zero-rate or zero-channel format;
+        // throw so the debounced restart retries.
         let hardwareFormat = inputNode.inputFormat(forBus: 0)
         guard hardwareFormat.sampleRate > 0, hardwareFormat.channelCount > 0 else {
             appLog("[AudioCapture] mic: input bus reported invalid format (sr=\(hardwareFormat.sampleRate), ch=\(hardwareFormat.channelCount)); will retry")
@@ -924,15 +858,10 @@ final class AudioCaptureManager: NSObject {
         var micPeakWindow: Float = 0.0
         var micPeakLastFlush = Date()
 
-        // Critical: pass `format: nil` so AVAudioEngine uses the input bus's
-        // ACTUAL current format rather than whatever inputFormat(forBus:0)
-        // returned a few instructions ago. The mismatch between those two —
-        // routine during device transitions — is what raised the
-        // AVAE_RaiseException -> std::terminate crash before this fix.
-        // We additionally wrap installTap in ObjCExceptionBridge.catching as
-        // a safety net; AVAudioEngine still raises NSException for some
-        // malformed states (no input device at all, etc.) which Swift cannot
-        // catch with do/try and would abort the process. See gotcha #18.
+        // Pass `format: nil` so the input bus's ACTUAL format is used; a stale format raised
+        // AVAE_RaiseException and crashed during device transitions.
+        // installTap is also wrapped in ObjCExceptionBridge.catching, since it can still raise
+        // NSException (gotcha #18).
         do {
             try ObjCExceptionBridge.catching {
                 inputNode.installTap(onBus: 0, bufferSize: 4096, format: nil) { [weak self] buffer, _ in
@@ -1077,10 +1006,7 @@ final class AudioCaptureManager: NSObject {
         if meetingPCMBuffer.count >= bytesPerChunk, let origin = meetingBufferAudioStart {
             let chunkData = meetingPCMBuffer.prefix(bytesPerChunk)
             let wavData = AudioWAV.encode(int16PCM: Data(chunkData))
-            // Timestamps derived from the buffer's audio-time origin — NOT
-            // the timer fire time. The emitted chunk covers samples
-            // [origin, origin + chunkDurationSeconds]; the remaining bytes
-            // in the buffer are newer than that window.
+            // Timestamps come from the buffer's audio-time origin, NOT the timer fire time.
             let capturedStart = origin
             let capturedEnd = origin.addingTimeInterval(Self.chunkDurationSeconds)
             meetingPCMBuffer.removeFirst(min(advanceBytes, meetingPCMBuffer.count))
@@ -1160,12 +1086,8 @@ final class AudioCaptureManager: NSObject {
         healthTimer = timer
     }
 
-    /// Poll the capture counters and act on the two failure modes that
-    /// previously went unnoticed for an entire meeting.
-    ///
-    /// The decisions themselves live in the pure `micVerdict` function below
-    /// and in `MeetingSilenceWatch` so they can be unit-tested without timers, devices, or
-    /// a live meeting; this function only performs the resulting side effects.
+    /// Performs only the side effects; the decisions are in the pure `micVerdict` and
+    /// `MeetingSilenceWatch` so they are testable without devices.
     private func checkCaptureHealth() {
         guard isCapturing else { return }
         let stats = captureHealth.snapshot()
@@ -1357,20 +1279,10 @@ final class AudioCaptureManager: NSObject {
         case giveUp
     }
 
-    /// Decide whether a mic tap that reported a successful `engine.start()` is
-    /// actually delivering audio.
-    ///
-    /// Keyed on buffer COUNT, never on peak level: a muted or quiet mic still
-    /// fires the tap and logs `mic peak=0.0000`, and restarting the engine for
-    /// that would be wrong. Only a total absence of callbacks means dead.
-    ///
-    /// A tap that delivered and then stopped (`sinceLastBuffer` past
-    /// `stallGrace`) is judged like one that never started, and so is one
-    /// delivering nothing but exact zeros for `zeroGrace` (a quiet room is
-    /// never exact zero; see `micLastSignalAt`). Before 2026-09-25
-    /// one buffer made the mic healthy for the rest of the meeting.
-    ///
-    /// Pure so it can be tested without timers or a real device.
+    /// Keyed on buffer COUNT, never peak level: a muted or quiet mic still fires the tap and must
+    /// not be restarted.
+    /// Dead means no buffers, stalled past `stallGrace`, or only exact zeros for `zeroGrace` (a
+    /// quiet room is never exact zero). Pure for testing.
     static func micVerdict(
         buffers: Int,
         elapsed: TimeInterval,
@@ -1390,14 +1302,9 @@ final class AudioCaptureManager: NSObject {
         return restartsUsed < maxRestarts ? .restart : .giveUp
     }
 
-    /// Build the user-facing warning for a digitally-silent meeting track.
-    /// Naming the output device is what makes it self-diagnosing — the same
-    /// reasoning behind notes4chris's `blackholeFallbackWarning`.
-    ///
-    /// The tap has a different failure: it hears every process whatever the
-    /// output device, so routing is not the suspect — a denied System Audio
-    /// Recording permission is, because macOS hands a denied tap zeros with
-    /// no error (gotcha #20).
+    /// Naming the output device makes the warning self-diagnosing. For the process tap, routing is
+    /// not the suspect:
+    /// a denied System Audio Recording permission gives zeros with no error (gotcha #20).
     static func meetingSilenceWarning(outputDevice: String, backend: AppSettings.MeetingAudioSource) -> String {
         if backend == .processTap {
             return "The other side of the meeting isn't being captured: a test tone didn't come through, even after restarting meeting audio. Check System Audio Recording permission for Meeting Copilot in System Settings → Privacy & Security. It keeps retrying every minute."
@@ -1415,10 +1322,9 @@ final class AudioCaptureManager: NSObject {
         let newName = getDefaultDeviceName(selector: kAudioHardwarePropertyDefaultOutputDevice)
         appLog("[AudioCapture] Output device changed -> \"\(newName)\"")
         updateDeviceNames()
-        // ScreenCaptureKit handles output device changes automatically. The
-        // tap is device-independent too, but a rebuild costs ~100 ms of audio
-        // and guarantees a fresh aggregate on the new route — debounced like
-        // the mic, since AirPods fire a burst of route events.
+        // The tap is device-independent, but a rebuild (~100 ms of audio) guarantees a fresh
+        // aggregate on the new route; debounced since AirPods fire bursts.
+        // ScreenCaptureKit handles output changes itself.
         guard isCapturing, meetingBackend == .processTap else { return }
         pendingTapRestart?.cancel()
         let work = DispatchWorkItem { [weak self] in
@@ -1445,10 +1351,10 @@ final class AudioCaptureManager: NSObject {
         // Skip restart if we're not actively capturing — the next startCapture
         // will pick up the current device on its own.
         guard isCapturing else { return }
-        // A pinned mic doesn't move with the default input (AirPods
-        // connecting), so restarting it would only risk the engine. If the
-        // pinned device itself went away, the engine stops and the
-        // configuration-change observer or the stall watchdog restarts it.
+        // A pinned mic doesn't move with the default input, so don't restart it and risk the
+        // engine.
+        // If the pinned device goes away, the config-change observer or stall watchdog restarts
+        // it.
         if let pinned = pinnedMic, MicDevicePicker.inputDevices().contains(where: { $0.id == pinned.id }) {
             appLog("[AudioCapture] mic stays on pinned \"\(pinned.name)\"")
             return
@@ -1492,11 +1398,9 @@ final class AudioCaptureManager: NSObject {
         )
     }
 
-    /// Tear down the current mic engine and restart it. On failure, retry
-    /// with exponential backoff (200ms → 400ms → 800ms) up to
-    /// `micRestartMaxRetries` times. After all retries exhausted, surface
-    /// to the supervisor via `onDeviceChangeError` but keep the meeting
-    /// going — ScreenCaptureKit / meeting audio is independent.
+    /// Restart the mic with exponential backoff up to `micRestartMaxRetries`; then report via
+    /// `onDeviceChangeError` but keep the meeting going,
+    /// since meeting audio is independent.
     private func restartMicrophoneCapture(retriesLeft: Int, backoffMs: Int) {
         guard isCapturing else { return }
         // One open at a time; a stuck one ends itself at `micOpTimeoutSec`.
@@ -1592,17 +1496,9 @@ final class AudioCaptureManager: NSObject {
 
 // MARK: - Capture Health Counters
 
-/// Thread-safe capture counters feeding the health watchdog.
-///
-/// Written from two different audio threads (the AVAudioEngine tap on the I/O
-/// thread, the SCStream delegate on its own sample queue) and read from the
-/// watchdog Timer on the main RunLoop. Cost is one uncontested lock/unlock per
-/// audio buffer — comfortably inside the I/O deadline at our buffer sizes.
-///
-/// The distinction that matters: `buffers` counts callbacks, `nonZero` counts
-/// callbacks carrying actual signal. A dead tap and a zeroed tap are different
-/// failures with different fixes, and only these two counters together can
-/// tell them apart.
+/// Written from two audio threads and read by the watchdog Timer. `buffers` counts callbacks,
+/// `nonZero` those with signal:
+/// only together do they tell a dead tap from a zeroed one.
 final class CaptureHealth {
     private let lock = NSLock()
     private var micBuffers = 0
@@ -1647,11 +1543,8 @@ final class CaptureHealth {
 
 // MARK: - Level Meter
 
-/// The loudest sample on each track since the menu bar last looked. Written
-/// from the two capture threads, drained about four times a second by the
-/// popover's level bars — and only while the popover is open. Kept apart from
-/// `audioLevel` on purpose: that one is observed, so publishing both tracks
-/// through it would re-render SwiftUI ~90 times a second.
+/// Loudest sample per track since the menu bar last looked, drained only while the popover is open.
+/// Kept apart from the observed `audioLevel`, which would re-render SwiftUI constantly.
 final class LevelMeter: @unchecked Sendable {
     private let lock = NSLock()
     private var mic: Float = 0
@@ -1680,10 +1573,8 @@ final class LevelMeter: @unchecked Sendable {
 // MARK: - System Audio Delegate
 
 private class SystemAudioDelegate: NSObject, SCStreamOutput {
-    // Delivers BOTH the quantized Int16 bytes (for the legacy timer path)
-    // and the raw Float32 samples (for the VAD path). The Int16 conversion
-    // is cheap (~5 µs per frame) so we compute it unconditionally; callers
-    // pick whichever they need based on VAD state.
+    // Delivers both Int16 (legacy timer path) and Float32 (VAD path); conversion is cheap, so it
+    // is unconditional.
     private let onPCMData: (Data, [Float], Float) -> Void
 
     init(onPCMData: @escaping (Data, [Float], Float) -> Void) {

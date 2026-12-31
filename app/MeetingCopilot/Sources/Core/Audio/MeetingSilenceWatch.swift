@@ -1,22 +1,10 @@
 import Foundation
 
-/// What to do about a meeting track that is delivering nothing but exact zeros.
-///
-/// Zeros mean one of two things that look identical from here: nobody on the
-/// call is making a sound, or the tap is dead (denied permission, wedged Core
-/// Audio). The old watchdog could not tell them apart, so it warned once in
-/// both cases and did nothing in either: on 2026-11-24 it cried wolf on a call
-/// that was fine. This plays the inaudible test tone and listens for it.
-///   - heard: the tap works and the call is quiet. Say nothing, ask again later.
-///   - not heard: rebuild the tap and ask again. Still nothing: warn once and
-///     keep retrying.
-///
-/// It only ever acts while buffers are arriving. A tap delivers none at all
-/// when no process is playing (gotcha #31), and playing a tone then could wake
-/// or switch the user's AirPods.
-///
-/// Pure: `tick` once a second, perform the returned action. Any real sound
-/// ends a probe at once, so a working call is never rebuilt.
+/// A meeting track of exact zeros is either a quiet call or a dead tap, so play the inaudible tone
+/// and listen: heard means quiet; not heard means rebuild, then warn once and keep retrying.
+/// Only acts while buffers arrive (gotcha #31), since a tone could wake or switch the user's
+/// AirPods.
+/// Pure: `tick` once a second; any real sound ends a probe, so a working call is never rebuilt.
 struct MeetingSilenceWatch {
     enum Action: Equatable {
         case none
@@ -157,12 +145,9 @@ struct MeetingSilenceWatch {
     }
 }
 
-/// Keeps the test tone out of the meeting while a probe listens for it.
-///
-/// While on, a buffer no louder than the tone is replaced with zeros before
-/// anything else sees it (transcription, level bars, the paused-meeting
-/// alert), and counted as heard. Louder audio is real and passes untouched.
-/// Written from the main thread, read on the capture thread.
+/// Keeps the test tone out of the meeting during a probe: buffers no louder than the tone are
+/// zeroed and counted as heard; louder audio passes untouched.
+/// Written on the main thread, read on the capture thread.
 final class ToneMask: @unchecked Sendable {
     /// Twice the tone's peak, for resampler overshoot. About -44 dBFS, far below speech.
     static let ceiling = Float(TestTone.amplitude * 2)

@@ -8,10 +8,7 @@ const execFileAsync = promisify(execFile);
 
 const PROJECTS_DIR = join(homedir(), 'Projects');
 const XCODE_DIR = join(PROJECTS_DIR, 'xcode');
-// Client engagements live OUTSIDE ~/Projects. Leaving this out meant the start
-// form could not offer globex / acme / impact at all — and 5 of the 10 recorded
-// sessions were Globex meetings, so half the real meeting history had no project
-// to attach. Added 2026-09-19.
+// Client engagements live OUTSIDE ~/Projects; without this the start form can't offer them.
 const CLIENTS_DIR = join(homedir(), 'clients');
 const BRIEF_MAX_CHARS = 4000;
 

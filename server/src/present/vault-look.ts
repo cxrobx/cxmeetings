@@ -78,10 +78,8 @@ const TRANSLATOR_VERSION = 2;
 export const DARK_ACCENT = '255 69 58';
 export const DARK_ACCENT_HOVER = '255 105 97';
 
-// Grammar
-// Onyx validates harder than this on the way in (markdown_theme._UNSAFE, and a
-// palette built only from parsed numbers). We re-check anyway: this module is
-// the boundary, and it is one process away from the page.
+// Grammar: Onyx validates harder than this (markdown_theme._UNSAFE), but we re-check because this
+// module is the boundary to the page.
 
 const TRIPLET = /^\d{1,3} \d{1,3} \d{1,3}$/;
 const RGB_VALUE = /^rgb\((\d{1,3}) (\d{1,3}) (\d{1,3})(?:\s*\/\s*(\.?\d+(?:\.\d+)?))?\)$/;
@@ -160,11 +158,9 @@ function composite(value: string, ground: RGB): RGB | null {
 // Parsing Onyx's stylesheet
 
 /**
- * The declarations of Onyx's own `:root.vault-look` block, validated.
- *
- * `/api/vault-look` returns built CSS rather than a token map, so the tokens are
- * read back out of the first rule. A block that is missing a ground, an ink or an
- * accent is treated as no palette at all — the same answer as Onyx being down.
+ * Validated declarations of Onyx's `:root.vault-look` block, read back from the first rule of
+ * `/api/vault-look`'s built CSS. A block missing a ground, ink or accent counts as no palette,
+ * same as Onyx being down.
  */
 export function parseOnyxPalette(payload: unknown): VaultPalette | null {
   if (!payload || typeof payload !== 'object') return null;
@@ -212,12 +208,8 @@ export function parseOnyxPalette(payload: unknown): VaultPalette | null {
 // Translation into the dashboard's tokens
 
 /**
- * The vault palette in the dashboard's own token names.
- *
- * Only the tokens the vault has an opinion about are emitted. The semantics
- * (`--success`/`--error`/`--warning`/`--ai-accent`/`--shadow-color`), the radii
- * and `--font-mono` stay the dashboard's own, inherited from the `[data-theme]`
- * block that the vault's mode selects.
+ * The vault palette in the dashboard's token names. Only tokens the vault has an opinion about are
+ * emitted; semantic colors, `--shadow-color`, radii and `--font-mono` stay the dashboard's own.
  */
 export function vaultLookCss(palette: VaultPalette): string {
   const declarations = [`color-scheme:${palette.mode}`];
@@ -293,11 +285,8 @@ function cacheFile(): string {
 }
 
 /**
- * What the last look-up found, good or bad, and when.
- *
- * A miss is remembered as deliberately as a hit: with Onyx hung rather than
- * refused, every uncached call costs the full timeout, and `/present/vault-look`
- * is pinged on every reconnect.
+ * Last look-up and when. A miss is remembered too: with Onyx hung, every uncached call costs the
+ * full timeout, and `/present/vault-look` is pinged on every reconnect.
  */
 let memory: { palette: VaultPalette | null; source: 'onyx' | 'cache' | 'none'; at: number } | null = null;
 
@@ -314,11 +303,8 @@ function writeCache(palette: VaultPalette): void {
 }
 
 /**
- * The last palette Onyx gave us, re-validated.
- *
- * Stored as Onyx's tokens rather than as built CSS, so a change to the mapping
- * above takes effect on the next page load instead of waiting for Obsidian to
- * sync again.
+ * Last palette from Onyx, re-validated. Stored as tokens, not CSS, so a mapping change applies on
+ * the next load without an Obsidian sync.
  */
 function readCache(): VaultPalette | null {
   const file = cacheFile();
@@ -422,11 +408,8 @@ function note(source: string): void {
 const HTML_TAG = '<html lang="en" data-theme="dark">';
 
 /**
- * The page as it will look, before it is sent.
- *
- * The mode and the palette go into the markup itself rather than being fetched
- * and applied after paint — a dashboard that repaints a beat after it opens looks
- * broken, and in the WKWebView panel the flash is the first thing you see.
+ * Mode and palette go into the markup before it is sent: applying them after paint flashes, which
+ * looks broken in the WKWebView panel.
  */
 export function applyVaultLook(html: string, look: VaultLook): string {
   if (!look.css || !look.mode) return html;

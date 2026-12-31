@@ -2,10 +2,8 @@ import { expect, test } from '@playwright/test';
 import WebSocket from 'ws';
 import { run, watchPage } from './helpers.js';
 
-// Catches: Pause / Resume end to end. The dashboard's button reaches the
-// server, every client hears session.paused (the app gates its audio on it),
-// a reload while paused still shows the banner, and Resume leaves the gap
-// line in the transcript.
+// Catches: Pause / Resume end to end: every client hears session.paused (the app gates audio on
+// it), a reload keeps the banner, and Resume leaves the gap line.
 test('pause and resume a live meeting from the dashboard', async ({ page }) => {
   const watch = watchPage(page);
   const app = new WebSocket(`ws://127.0.0.1:${run.port}`);

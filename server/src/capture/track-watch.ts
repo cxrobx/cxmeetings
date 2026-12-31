@@ -1,24 +1,10 @@
 /**
- * Server-side audio health, independent of the app's own watchdog.
- *
- * The app streams both tracks as 100 ms frames for the whole session (Grok's
- * noise gate sits AFTER this, server side), so the server can see for itself
- * when a track stops arriving. On 2026-09-25 the mic engine stopped 28 s into
- * a client meeting and the app's watchdog, which only checked the first
- * buffer, called it healthy; nothing anywhere said the user's side was gone.
- * This is the second opinion: it watches what actually reaches the server.
- *
- *   stalled — no frames for `stallMs` while the other track keeps arriving
- *             (both stopping is the app or the socket going away, which the
- *             connection state already reports)
- *   silent  — mic frames arriving but every sample exact zero for `zeroMs`.
- *             A working mic's noise floor is never exact zero; a denied,
- *             hijacked or wedged one delivers zeros. Not applied to the
- *             meeting track, whose tap reads exact zero whenever the call is
- *             quiet.
- *
- * Pure apart from the injected clock: `frame()` records, `check()` decides and
- * returns only the tracks whose state changed.
+ * Server-side second opinion on audio health, since the app's watchdog can miss a mic that stops
+ * mid-meeting.
+ * `stalled`: no frames for `stallMs` while the other track arrives. `silent`: mic frames all exact
+ * zero for `zeroMs` (a working mic never is; not applied to the meeting track, which reads zero
+ * when quiet).
+ * Pure apart from the clock: `frame()` records, `check()` returns only changed tracks.
  */
 
 export type Track = 'mic' | 'meeting';

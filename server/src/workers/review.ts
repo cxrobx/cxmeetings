@@ -264,10 +264,8 @@ export interface BuildReviewParamsInput {
 }
 
 /**
- * Assemble the params `ReviewWorker.execute` expects from raw transcript records
- * + session metadata. Shared by all three entry points so they feed the worker
- * identically: the live stop-path auto-review, the manual in-meeting "Review"
- * Quick Action, and the past-meeting `/present/review` endpoint.
+ * Builds `ReviewWorker.execute` params. Shared by the stop-path auto-review, the manual "Review"
+ * Quick Action and `/present/review`, so they feed the worker identically.
  */
 export function buildReviewParams(input: BuildReviewParamsInput): Record<string, any> {
   const { transcriptRecords, title, startedAt, sessionId, agendaSummary, goals, factFlags } = input;

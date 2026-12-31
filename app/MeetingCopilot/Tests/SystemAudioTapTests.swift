@@ -1,12 +1,9 @@
 import XCTest
 @testable import MeetingCopilot
 
-/// Covers the process-tap meeting backend's pure decisions (gotcha #20).
-///
-/// Regression target: phone calls handed off from an iPhone, where the other
-/// side is played by `avconferenced` — invisible to ScreenCaptureKit — so the
-/// meeting track was silent. The live-audio path itself needs a real call and
-/// the System Audio Recording grant; these pin the logic around it.
+/// Pure decisions of the process-tap backend (gotcha #20): `avconferenced` calls were invisible to
+/// ScreenCaptureKit.
+/// Live audio needs a real call and the System Audio Recording grant.
 @available(macOS 14.2, *)
 final class SystemAudioTapTests: XCTestCase {
 

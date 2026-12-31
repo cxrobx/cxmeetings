@@ -36,15 +36,9 @@ export interface SonnetSuggestionResult {
 }
 
 /**
- * Build the prompt as two halves: a session-stable prefix suitable for
- * prompt caching, and a per-call tail that changes on every invocation.
- *
- * The API path (Anthropic SDK with cache_control) uses this split so the
- * system+project+context prefix is cached after the first call and later
- * calls only pay full input cost for the transcript window + triage tail.
- *
- * CLI callers can still use `buildSonnetSuggestPrompt()` below which is
- * the old monolithic builder — it now delegates to this one.
+ * Splits the prompt into a session-stable prefix for prompt caching and a per-call tail, so later
+ * API calls pay full input cost only for the transcript window and triage tail.
+ * CLI callers can still use `buildSonnetSuggestPrompt()`, which delegates here.
  */
 export function buildSonnetSuggestPromptSplit(
   transcriptWindow: string,

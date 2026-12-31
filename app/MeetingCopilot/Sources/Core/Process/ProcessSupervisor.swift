@@ -41,11 +41,8 @@ final class ProcessSupervisor {
     private var parakeetRestartCount = 0
     private var parakeetGeneration = 0
 
-    /// What the menu bar shows while local transcription is not ready yet on a
-    /// fresh Mac: uv fetching Python, Parakeet's locked dependencies and its
-    /// 2.5 GB model on first start, or whisper fetching its model. nil when
-    /// there is nothing to say, which on a Mac that has run it before is
-    /// always (the sidecar is up within the grace period).
+    /// Menu bar text while local transcription is still setting up on a fresh Mac (uv, Parakeet's
+    /// dependencies and 2.5 GB model, or whisper's model). nil when nothing to say.
     var transcriptionSetup: String?
     private var parakeetSetupTask: Task<Void, Never>?
     private var whisperModelTask: Task<Void, Never>?
@@ -75,11 +72,9 @@ final class ProcessSupervisor {
         return pipe
     }
 
-    /// The server's stderr, appended to `~/.meeting-copilot/server.stderr.log`.
-    /// The server logs to server.log itself, but a native abort (2026-10-02:
-    /// better-sqlite3 under Node 24, gotcha #33) writes only to stderr, and
-    /// `print()` from a Finder-launched app goes nowhere (gotcha #15), so the
-    /// crash that restarted the server mid-Start left no trace at all.
+    /// The server's stderr is appended to `~/.meeting-copilot/server.stderr.log`: a native abort
+    /// (gotcha #33) writes only there, and `print()` from a Finder-launched app goes nowhere
+    /// (gotcha #15).
     static let serverStderrLog: URL = FileManager.default.homeDirectoryForCurrentUser
         .appendingPathComponent(".meeting-copilot/server.stderr.log")
     private static let serverStderrMaxBytes: UInt64 = 2 * 1024 * 1024
@@ -164,12 +159,9 @@ final class ProcessSupervisor {
     /// PARAKEET_PORT default and ./scripts/start.sh.
     private let parakeetPort = "8077"
 
-    /// Resolve the `uv` binary. A packaged app runs the uv it ships
-    /// (Contents/Resources/uv, pinned by scripts/fetch-uv.sh), so Parakeet
-    /// works on a Mac that never installed uv; a dev build uses the user's
-    /// (the Astral installer drops it in ~/.local/bin). Either way it shares
-    /// the user's uv and Hugging Face caches, so nothing already fetched is
-    /// fetched again.
+    /// A packaged app runs its shipped uv (Contents/Resources/uv, pinned by scripts/fetch-uv.sh); a
+    /// dev build the user's (~/.local/bin).
+    /// Either way it shares the user's uv and Hugging Face caches.
     private var uvPath: String? {
         if isPackaged, let res = Bundle.main.resourcePath {
             let bundled = "\(res)/uv/bin/uv"
@@ -193,10 +185,9 @@ final class ProcessSupervisor {
         return FileManager.default.fileExists(atPath: dev) ? dev : nil
     }
 
-    /// Decide the transcription backend ONCE. Honors an explicit
-    /// TRANSCRIPTION_PROVIDER override; otherwise defaults to Parakeet when
-    /// `uv` + the sidecar are available, else whisper. Read by both the backend
-    /// launcher and the Node server's env so they always agree.
+    /// Decided ONCE: TRANSCRIPTION_PROVIDER override, else Parakeet if `uv` and the sidecar exist,
+    /// else whisper.
+    /// Read by both the backend launcher and the server env so they agree.
     private var transcriptionProvider: String {
         let override = ProcessInfo.processInfo.environment["TRANSCRIPTION_PROVIDER"]?.lowercased()
         if let o = override, !o.isEmpty { return o }
@@ -204,14 +195,10 @@ final class ProcessSupervisor {
         return "whisper"
     }
 
-    /// Resolve the Silero VAD model path (user → bundle → nil).
-    /// Trimming silent audio inside whisper_full() eliminates most silence
-    /// hallucinations and cuts decode time on mostly-silent chunks. If this
-    /// returns nil, whisper-server launches without VAD (graceful degrade).
-    ///
-    /// Size gate: a real Silero model is ~864 KB. If setup.sh wrote an error
-    /// body (Hugging Face 404 returns ~15 bytes of plain text), skip it —
-    /// whisper-server would crash loading that as a GGML file.
+    /// Silero VAD model path (user, bundle, nil); VAD cuts silence hallucinations and decode time,
+    /// and nil just runs without it.
+    /// Size gate: a real model is ~864 KB, and whisper-server crashes loading an error body saved
+    /// by setup.sh.
     private var vadModelPath: String? {
         let candidates = [
             NSString("~/.meeting-copilot/models/ggml-silero-v5.1.2.bin").expandingTildeInPath,
@@ -229,10 +216,7 @@ final class ProcessSupervisor {
         return nil
     }
 
-    /// Quick preflight: confirm the installed whisper-cpp recognises the
-    /// --vad-model flag. Older builds will abort on unknown flag, so we
-    /// detect by checking --help output rather than running a probe.
-    /// Returns true if VAD flags are safe to pass.
+    /// Check --help for --vad-model, since older whisper-cpp builds abort on an unknown flag.
     private func whisperSupportsVAD(at binaryPath: String) -> Bool {
         let task = Process()
         task.executableURL = URL(fileURLWithPath: binaryPath)
@@ -251,17 +235,10 @@ final class ProcessSupervisor {
         }
     }
 
-    /// Build a process environment with every location our spawned subprocesses
-    /// rely on. Finder-launched apps get a minimal PATH; the Node server in
-    /// turn spawns `claude`, `gemini`, `codex`, and `node` itself, each of
-    /// which may live in a different directory depending on how the user
-    /// installed them:
-    ///   - Homebrew:   /opt/homebrew/bin, /usr/local/bin
-    ///   - npm global: ~/.local/bin, ~/.nvm/versions/node/*/bin
-    ///   - Claude CLI: ~/.local/bin  (npm -g install @anthropic-ai/claude-code)
-    /// Missing any of these makes extraction/triage/suggestions fail silently
-    /// with ENOENT that never surfaces to the user. Scan the home directory at
-    /// startup so we self-heal against new nvm versions.
+    /// Finder-launched apps get a minimal PATH, and the server spawns `claude`, `gemini`, `codex`
+    /// and `node` from varied dirs (Homebrew, ~/.local/bin, nvm).
+    /// A missing one fails silently with ENOENT, so scan the home directory at startup to catch new
+    /// nvm versions.
     private func processEnvironment() -> [String: String] {
         var env = ProcessInfo.processInfo.environment
         let home = NSHomeDirectory()
@@ -282,14 +259,9 @@ final class ProcessSupervisor {
                 }
             }
         }
-        // Build PATH so the system/homebrew paths ALWAYS come first, even if
-        // they already appear later in the inherited PATH. This matters when
-        // the app is launched from a shell where nvm has injected its own
-        // Node bin dir — without this, child processes spawned via `env node`
-        // would pick up a different Node ABI than the one the bundle was
-        // compiled against (gotcha #14). Downstream CLIs spawned by the
-        // Node server (claude, gemini, codex) may still live under ~/.nvm,
-        // so we still append those dirs — just LAST.
+        // System and Homebrew paths ALWAYS go first, or `env node` could pick nvm's Node with a
+        // different ABI (gotcha #14).
+        // CLIs may live under ~/.nvm, so append those dirs LAST.
         let currentPath = env["PATH"] ?? "/usr/bin:/bin"
         let currentComponents = currentPath.split(separator: ":").map(String.init)
         let priorityPaths = extraPaths // /opt/homebrew/bin, /usr/local/bin, ~/.local/bin, nvm/*
@@ -366,12 +338,8 @@ final class ProcessSupervisor {
 
     // MARK: - Health Probe
 
-    /// Periodically poll `/health` to detect servers that are running but
-    /// unresponsive (hung event loop, stuck Node process). When probes fail
-    /// `healthFailThreshold` times in a row we force-restart the server.
-    /// Also resets the restart budget when the server has been healthy for
-    /// `healthCountResetSeconds` — so a long-running session that recovers
-    /// from one hiccup doesn't carry a maxed-out restart counter forever.
+    /// Poll `/health` to force-restart a hung server after `healthFailThreshold` failures in a row.
+    /// The restart budget resets after `healthCountResetSeconds` healthy.
     private func startHealthProbe() {
         healthProbeTask?.cancel()
         healthProbeTask = Task.detached { [weak self] in
@@ -445,21 +413,16 @@ final class ProcessSupervisor {
     private func notifyCrashLoop() {
         guard !hasAlertedOnCrashLoop else { return }
         hasAlertedOnCrashLoop = true
-        // Surface via appLog (writes to ~/.meeting-copilot/app.log directly —
-        // stderr is NOT redirected there, see gotcha #15) and a user
-        // notification so the user knows to check logs / quit-and-relaunch
-        // instead of waiting for a server that isn't coming back.
+        // appLog writes to ~/.meeting-copilot/app.log directly (stderr is NOT redirected there,
+        // gotcha #15), plus a notification so the user can quit and relaunch.
         appLog("[ProcessSupervisor] CRASH LOOP: server has failed \(serverRestartCount) times. Giving up until next manual restart.")
         NotificationManager.shared.postServerCrashLoopNotification()
     }
 
-    /// Resolve Node to an absolute path. A packaged app runs the Node it ships
-    /// (Contents/Resources/node, pinned by scripts/fetch-node.sh), the same
-    /// binary build-app.sh compiled better-sqlite3 against, so the ABI always
-    /// matches (gotcha #14) and the app needs no Node installed. A dev build
-    /// uses the pinned Node fetch-node.sh keeps in its cache, then the system's
-    /// as before. Never `env node`: the PATH the app inherits from its launcher
-    /// (shell / Finder / Xcode) could pick any Node.
+    /// A packaged app runs its shipped Node (pinned by scripts/fetch-node.sh), matching
+    /// better-sqlite3's ABI (gotcha #14); a dev build uses the cached pinned Node, then the
+    /// system's.
+    /// Never `env node`: the inherited PATH could pick any Node.
     private var nodeBinaryPath: String? {
         if isPackaged, let res = Bundle.main.resourcePath {
             let bundled = "\(res)/node/bin/node"
@@ -711,11 +674,9 @@ final class ProcessSupervisor {
 
         let process = Process()
         process.executableURL = URL(fileURLWithPath: uv)
-        // `uv run` installs the script's dependencies at the versions locked in
-        // parakeet-server.py.lock beside it (--frozen: use the lock as shipped,
-        // never rewrite it inside the signed bundle) and fetches the Parakeet
-        // model on first launch, then serves /inference on parakeetPort — the
-        // same contract whisper-server exposes.
+        // `uv run` installs dependencies locked in parakeet-server.py.lock (--frozen: never
+        // rewrite the lock inside the signed bundle), fetches the model on first launch,
+        // and serves /inference on parakeetPort like whisper-server.
         process.arguments = ["run", "--frozen", "--script", script, "--port", parakeetPort]
         var environment = processEnvironment()
         environment["UV_CACHE_DIR"] = Self.parakeetUVCacheDir

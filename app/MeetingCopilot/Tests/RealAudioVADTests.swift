@@ -2,11 +2,9 @@ import Foundation
 import XCTest
 @testable import MeetingCopilot
 
-/// Opt-in integration coverage for the real production Silero VAD path.
-///
-/// The fixture stays outside the repository and is read only. Run with:
-///   REAL_AUDIO_RECORDING_DIR=/path/to/session REAL_AUDIO_MINUTES=5 swift test \
-///     --filter RealAudioVADTests
+/// Opt-in real Silero VAD coverage; the fixture is outside the repo and read only:
+///   REAL_AUDIO_RECORDING_DIR=/path/to/session REAL_AUDIO_MINUTES=5 swift test --filter
+///   RealAudioVADTests
 final class RealAudioVADTests: XCTestCase {
     private struct Emission {
         let bytes: Int

@@ -2,14 +2,10 @@ import XCTest
 import SwiftUI
 @testable import MeetingCopilot
 
-/// Renders the menu bar popover's states to PNGs for a visual check against
-/// CXNotes' panel (the design it mirrors). Opt-in, because it writes files:
-///
-///     MC_RENDER_DIR=/tmp/mb swift test --filter MenuBarRenderTests
-///
-/// ImageRenderer draws AppKit-backed controls (the Ask field, spinners) as
-/// placeholders and has no window material behind it, so this checks layout,
-/// palette and type — the running popover is the check for the rest.
+/// Renders popover states to PNGs for a visual check against CXNotes' panel. Opt-in:
+/// MC_RENDER_DIR=/tmp/mb swift test --filter MenuBarRenderTests
+/// ImageRenderer shows AppKit controls as placeholders with no window material, so it checks only
+/// layout, palette and type.
 @MainActor
 final class MenuBarRenderTests: XCTestCase {
     private let backdrop = Color(red: 0.16, green: 0.16, blue: 0.17)

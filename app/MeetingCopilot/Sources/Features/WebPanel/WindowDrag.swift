@@ -1,9 +1,7 @@
 import AppKit
 
-/// Moves the panel on the page's behalf. The dashboard covers the whole window,
-/// title bar included, and WKWebView takes every click, so the page decides
-/// WHERE a press is a title-bar press (`[data-drag-region]`) and posts
-/// `startWindowDrag`; this decides what that press may still become.
+/// WKWebView takes every click, so the page decides where a title-bar press is
+/// (`[data-drag-region]`) and posts `startWindowDrag`; this decides what the press may become.
 enum WindowDrag {
     enum Action: Equatable {
         case drag

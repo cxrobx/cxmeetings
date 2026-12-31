@@ -22,16 +22,9 @@ let cachedClient: OpenAI | null = null;
 // with the SDK until a dependency upgrade is separately evaluated.
 type ReasoningEffort = 'none' | 'low' | 'medium' | 'high' | 'xhigh';
 
-// Dollars per million tokens. Updated 2026-07-30 for OpenAI's price cut —
-// Luna dropped 80% (was 1/6) and Terra 20% (was 2.5/15). These feed the
-// per-session dollar ceiling in budget.ts, so stale-high numbers trip the
-// killswitch early rather than merely mis-reporting.
-// Sol is unchanged; `service_tier: "fast"` (which replaced Priority
-// Processing) bills Sol at 2x these rates.
-//
-// Opt-in priority processing. OpenAI accepts `service_tier: "fast"` on Luna and
-// reports it back as billed `priority` (probed 2026-09-21). Unset = the
-// default tier. Read per call so an eval can A/B it without a restart.
+// Dollars per million tokens, feeding budget.ts's ceiling, so stale-high numbers trip the
+// killswitch early. `service_tier: "fast"` bills Sol at 2x.
+// Priority is opt-in (unset = default tier), read per call so an eval can A/B it without restart.
 function serviceTier(): string | undefined {
   const tier = (process.env.COPILOT_OPENAI_SERVICE_TIER ?? '').trim();
   return tier && tier !== 'default' ? tier : undefined;
@@ -66,10 +59,8 @@ function baseTokenPrices(model: string): { input: number; output: number } {
   return { input: 2, output: 10 };
 }
 
-// OpenAI bills the web_search tool per call, separately from tokens. $0.01 is
-// what it cost when this was written and has not been re-checked against the
-// pricing page — override it rather than trusting it. Pessimistic on purpose,
-// like the token prices above: a high number trips the ceiling early.
+// OpenAI bills web_search per call. $0.01 is unverified; override rather than trust it.
+// Pessimistic on purpose.
 const WEB_SEARCH_DOLLARS_PER_CALL = Number(process.env.COPILOT_OPENAI_WEB_SEARCH_PER_CALL || 0.01);
 
 function getClient(): OpenAI {
@@ -235,10 +226,8 @@ export async function openaiTriageJson(
 }
 
 /**
- * Tokens for a stream that never reported its usage. An aborted stream (Stop,
- * a closed highlight-to-ask panel) ends without `response.completed`, and it
- * was billed up to the abort, so counting it as zero let the session's dollar
- * ceiling fall behind. Three characters a token errs high, as the prices do.
+ * An aborted stream reports no usage but was billed, so estimate it, or the dollar ceiling falls
+ * behind. Three characters a token errs high.
  */
 export function estimatedUsage(inputChars: number, outputChars: number): { input_tokens: number; output_tokens: number } {
   return { input_tokens: Math.ceil(inputChars / 3), output_tokens: Math.ceil(outputChars / 3) };
@@ -378,11 +367,8 @@ async function fastResearchStreamCall(params: Parameters<typeof openaiFastResear
     }
   }
 
-  // Until 2026-09-21 this path called beginLlmRequest() but never recorded
-  // usage, so fast research was invisible to the per-session dollar ceiling.
-  // It now runs for every approved research suggestion, so it has to count.
-  // Measured: ~4.5k input tokens of tool overhead even with no search, up to
-  // ~17k with two searches — and each search is billed per call on top.
+  // Usage must be recorded or fast research is invisible to the dollar ceiling: ~4.5k input tokens
+  // of tool overhead even without search, up to ~17k with two, plus a per-search bill.
   const prices = tokenPrices(model, tier);
   if (!usage) {
     const inputChars = params.systemPrompt.length + params.userContent.length

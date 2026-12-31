@@ -3,38 +3,15 @@ import CoreAudio
 import AudioToolbox
 import AVFoundation
 
-/// Meeting-side audio from a Core Audio process tap (macOS 14.2+).
-///
-/// Why this exists: ScreenCaptureKit's per-app filter (gotcha #12's
-/// workaround) only sees *applications*. Calls handed off from an iPhone and
-/// FaceTime calls are played by system daemons — `avconferenced` and
-/// `callservicesd` — that never appear in `SCShareableContent.applications`,
-/// so the other side of a phone call was silently missing. A global tap sees
-/// every process's output, daemons included. Verified 2026-09-21 on a live
-/// Continuity call (macOS 14.5, AirPods): the remote party on the tap, the
-/// user on the mic, no bleed between them. See gotcha #20.
-///
-/// Shape: a mono global tap that excludes our own process → a private,
-/// TAP-ONLY aggregate device → an IOProc that resamples to 16 kHz mono
-/// Float32 (invariant #4). Tap-only on purpose: an aggregate that also lists
-/// the output device picks up that device's INPUT streams whenever it has any
-/// (headsets, the Teams/Zoom virtual devices), which would leak the user's
-/// own mic into the meeting track.
-///
-/// Permission: "System Audio Recording" (`NSAudioCaptureUsageDescription`).
-/// macOS prompts the first time the aggregate starts, and `AudioDeviceStart`
-/// blocks while that prompt is up — call `start()` off the main thread.
-/// There is no API to read the grant, and a denied tap delivers zero-filled
-/// buffers with `noErr`, so a silent track is the only symptom; the capture
-/// watchdog in `AudioCaptureManager` turns that into a warning.
-///
-/// Nothing is written to disk (invariant #1): samples go straight to the
-/// handler.
-///
-/// Thread model: `start()` / `stop()` are called serially by
-/// `AudioCaptureManager`. Everything the IOProc touches (`converter`,
-/// `sourceRate`, the rate-tracking window) is either set before
-/// `AudioDeviceStart` or mutated only on `ioQueue`, where the IOProc runs.
+/// Meeting audio from a global Core Audio process tap (macOS 14.2+), which also hears phone and
+/// FaceTime calls played by daemons that ScreenCaptureKit can't see (gotcha #20).
+/// TAP-ONLY aggregate: listing the output device would leak its INPUT streams (the user's mic) into
+/// the meeting track. Outputs 16 kHz mono Float32 (invariant #4); nothing is written to disk
+/// (invariant #1).
+/// First `AudioDeviceStart` blocks on the permission prompt, so call `start()` off the main thread.
+/// A denied tap delivers zeros with `noErr`; only the watchdog notices.
+/// `start()` / `stop()` are called serially; IOProc state is set before start or mutated only on
+/// `ioQueue`.
 @available(macOS 14.2, *)
 final class SystemAudioTap: @unchecked Sendable {
     /// Receives 16 kHz mono Float32 samples (clamped to ±1) and their peak.
@@ -58,11 +35,9 @@ final class SystemAudioTap: @unchecked Sendable {
     private var sourceFormat: AVAudioFormat?
     private var converter: AVAudioConverter?
 
-    // Measured-vs-reported sample-rate check. AirPods drop from 48 kHz to a
-    // call rate (16/24 kHz) when a call starts WITHOUT the default output
-    // device changing, and resampling from the wrong rate would hand whisper
-    // sped-up or slowed-down audio. The reported rate is re-read once a second;
-    // the measured rate is the backstop if the report never moves.
+    // AirPods can drop to a call rate without the default output changing; resampling from the
+    // wrong rate distorts whisper's audio.
+    // The reported rate is re-read once a second, with the measured rate as backstop.
     private var windowStartNs: UInt64 = 0
     private var framesInWindow = 0
     private var rateMismatchStreak = 0

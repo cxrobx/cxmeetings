@@ -15,11 +15,8 @@ const MIN_NEW_WORDS_BEFORE_EVAL = 5;
 // require waiting for MIN_NEW_WORDS_BEFORE_EVAL of growth.
 const MIN_TOTAL_WORDS_FOR_FIRST_EVAL = 15;
 const MAX_DELTA_CHARS = 5_000;
-// Exported so `npm run eval:agenda` replays the exact production call rather
-// than a copy that drifts (the coach benchmark scored against a stale deadline
-// for exactly that reason).
-// About an hour of talk, the same reach as the meeting chat. At 30,000 the
-// opening of a 40-minute meeting had already dropped out of view.
+// Exported so `npm run eval:agenda` replays the exact production call instead of a drifting copy.
+// About an hour of talk; at 30,000 a 40-minute meeting's opening had dropped out of view.
 export const MAX_RECONCILE_CHARS = 60_000;
 export const RECONCILE_PROVIDER_TIMEOUT_MS = 4_000;
 export const RECONCILE_TOTAL_TIMEOUT_MS = 7_000;
@@ -200,24 +197,13 @@ const PASSES_TO_COVER = 2;
 export type AgendaMemory = Map<string, { coveredPasses: number; closedAt: number }>;
 
 /**
- * Apply one reconcile answer to the items, in place.
- *
- * Reconcile re-reads the transcript from scratch every pass, and its answers
- * wobble: across eight real meetings it un-checked covered items 42 times, and
- * one meeting that had reached 5 of 8 ended at 1 of 8. What was discussed
- * stays discussed, so progress backed by a real quote holds, whatever a later
- * pass says. Two things still move an item back:
- *   - its quote is not in the transcript, so there was nothing behind it;
- *   - it was covered and someone re-opened it, with a quote said since then.
- *
- * Because a tick is permanent, it needs two agreeing passes in a row. In the
- * same meetings the wrong ticks were nearly all single stray passes (one item
- * was called covered in 2 passes of 69, on an unrelated line); until the
- * second one the item shows as partial. `final` is the pass at the
- * end of the meeting: no second one is coming, so it counts on its own.
- *
- * `transcript` is the whole meeting, not the window the model saw. Returns
- * how many downgrades were refused.
+ * Applies one reconcile answer in place. Answers wobble, so progress backed by a real quote holds;
+ * an item moves back only if its quote isn't in the transcript or someone re-opened it with a
+ * later quote.
+ * A tick is permanent, so it needs two agreeing passes (partial until then); `final`, the
+ * end-of-meeting pass, counts alone.
+ * `transcript` is the whole meeting, not the model's window. Returns how many downgrades were
+ * refused.
  */
 export function mergeReconcile(
   items: AgendaItem[],
@@ -299,10 +285,8 @@ export class AgendaTracker extends EventEmitter {
   private completedEvals = 0;
   private staleResults = 0;
 
-  // Generation token — bumped on every start() and stop(). Any in-flight eval
-  // whose captured generation no longer matches is discarded before it can
-  // mutate state or emit, so stale results from a prior session cannot bleed
-  // into the next one.
+  // Bumped on every start() and stop(); in-flight evals from an older generation are discarded so
+  // stale results can't bleed into the next session.
   private generation = 0;
 
   // Promise for the currently-running evaluation (if any). `evaluateNow()`
@@ -640,10 +624,8 @@ export class AgendaTracker extends EventEmitter {
       this.completedEvals++;
       this.totalLatencyMs += latencyMs;
 
-      // Always emit status on a successful eval so consumers see lastEvalAt
-      // advance and can confirm the tracker is live, even when the LLM
-      // returned no state changes. Broadcasting identical payloads back-to-
-      // back is cheap (JSON serialization) and makes the feature observable.
+      // Always emit status on a successful eval, even with no changes, so lastEvalAt shows the
+      // tracker is live.
       const covered = this.items.filter((i) => i.state === 'covered').length;
       const partial = this.items.filter((i) => i.state === 'partial').length;
       this.emit('eval', {
@@ -670,18 +652,10 @@ export class AgendaTracker extends EventEmitter {
   }
 }
 
-// This system prompt is intentionally long and richly-exampled. Haiku 4.5
-// requires a 4,096-token minimum cacheable prefix (see Anthropic prompt-caching
-// docs). Shorter prefixes silently fall back to uncached input, killing the
-// "warmed 1–3s agenda path". Keeping this block above that threshold — with
-// content that genuinely improves matching quality — makes cache_control
-// effective: the first call pays full input cost, every subsequent call in the
-// session reads the cached prefix at ~10% the rate.
-//
-// If you edit this block, preserve the length floor. You can verify by
-// checking that `cache_read_input_tokens` > 0 in the `[api/anthropic]
-// agenda-eval` line emitted to ~/.meeting-copilot/server.log after the second
-// eval in a session.
+// Intentionally long: Haiku 4.5 needs a 4,096-token minimum cacheable prefix, and shorter ones
+// silently fall back to uncached input.
+// Preserve the length floor when editing; verify `cache_read_input_tokens` > 0 in the
+// `[api/anthropic] agenda-eval` line of ~/.meeting-copilot/server.log after the second eval.
 export const AGENDA_EVAL_SYSTEM = `You are an agenda-tracking assistant running live during a meeting. You read the full transcript so far and the planned agenda, and for each agenda item decide whether it has been covered, partially addressed, or is still pending. You also flag items that look like they will be missed if the meeting wraps up without changing course.
 
 Your output is consumed by a UI panel that shows a checklist of agenda items with per-item state badges and an optional "risk of missing" warning strip. Precision matters: false "covered" marks make the user trust the panel less; false "pending" marks make them think an item still needs attention when it is actually done. The transcript is spoken-language text produced by Whisper or a similar speech-to-text system; expect filler words, restarts, homophone errors, dropped punctuation, and occasional mis-segmented speaker turns.
@@ -1162,14 +1136,9 @@ Respond with JSON:
 }
 
 /**
- * Extract a list of trackable agenda items from freeform notes.
- *
- * Uses Sonnet via claudeChat() — the extraction is user-initiated, one-shot,
- * and benefits from the larger/stricter model. Retries once on schema failure
- * before giving up. Normalizes, dedupes (case-insensitive), caps at 20.
- *
- * Returns `[]` for empty input (no LLM call) and for unrecoverable parse
- * failures.
+ * Extract trackable agenda items from freeform notes via Sonnet (claudeChat()): retries once on
+ * schema failure, dedupes case-insensitively, caps at 20.
+ * Returns `[]` for empty input (no LLM call) and unrecoverable parse failures.
  */
 export async function extractAgendaItemsFromNotes(
   raw: string,
@@ -1181,11 +1150,9 @@ export async function extractAgendaItemsFromNotes(
   const signal = deps.signal;
   const firstPrompt = buildAgendaExtractPrompt(trimmed);
 
-  // CLI-only (subscription, no paid API): Sonnet via claudeChat. The gotcha
-  // #13 PATH fix (~/.local/bin + nvm bins injected by ProcessSupervisor)
-  // makes the `claude` CLI reachable from the bundled server. Tests inject a
-  // custom `chat`. The ⚡ Fast button and highlight-to-ask are the only
-  // sanctioned API consumers.
+  // CLI-only (subscription, no paid API): Sonnet via claudeChat, reachable thanks to the gotcha
+  // #13 PATH fix. Tests inject `chat`.
+  // The Fast button and highlight-to-ask are the only sanctioned API consumers.
   const chat = deps.chat ?? (claudeChat as ChatFn);
 
   let response: string;
@@ -1229,11 +1196,8 @@ Your previous reply was not valid JSON matching the required shape. Return JSON 
 }
 
 /**
- * Parses the raw model response into a string[] of raw item text, or null if
- * the response doesn't match the expected shape. Handles:
- *   - bare JSON objects
- *   - ```json fenced code blocks
- *   - leading/trailing prose around a JSON object
+ * Parses the model response into raw item strings, or null if the shape is wrong. Handles bare
+ * JSON, ```json fences and surrounding prose.
  */
 export function parseExtractResponse(raw: string): string[] | null {
   if (!raw || typeof raw !== 'string') return null;

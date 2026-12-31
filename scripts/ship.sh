@@ -20,10 +20,10 @@ fail() {
   exit 1
 }
 
-# --yes stands in for the interactive replace prompt. It exists for the
-# /ship command, where Chris invoking /ship IS the confirmation and there is
-# no TTY to answer on. Every other guard (active meeting, tests, Developer ID
-# verification, health check, rollback) still runs.
+#  -yes replaces the interactive replace prompt for /ship, where invoking it IS the confirmation
+# -and there is no TTY.
+# Every other guard (active meeting, tests, Developer ID verification, health check, rollback)
+# still runs.
 ASSUME_YES=false
 for arg in "$@"; do
   case "$arg" in
@@ -172,10 +172,9 @@ echo "[2/5] Packaging app..."
 "$SCRIPT_DIR/capture-selftest.sh" "$PACKAGED_APP" \
   || fail "The packaged app could not capture audio, so the installed app was not touched."
 
-# The ship gate (docs/quality-plan.md §5): WebKit, the engine the app's
-# WKWebView uses, drives the PACKAGED server's dashboard through the specs in server/e2e
-# under a throwaway HOME with a scripted chat, so it spends nothing and never
-# touches the running app. A failure stops here, before /Applications changes.
+# Ship gate (docs/quality-plan.md §5): WebKit drives the PACKAGED server through server/e2e under
+# a throwaway HOME with scripted chat, so it spends nothing and never touches the running app.
+# A failure stops before /Applications changes.
 echo ""
 echo "[3/5] Browser smoke test (WebKit) against the packaged server..."
 E2E_OUT="$PROJECT_DIR/dist/e2e"

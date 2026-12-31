@@ -81,21 +81,10 @@ export class TranscriptDedup {
   private lastBySource = new Map<string, SourceState>();
 
   /**
-   * Return the (possibly trimmed) text to use for this segment, or an
-   * empty string if the whole segment is duplicate and should be dropped.
-   *
-   * @param source           'mic' | 'meeting' — dedup is per-source.
-   * @param text             Raw transcript from the provider.
-   * @param time             Segment timestamp (epoch-ms).
-   * @param isContinuation   True when the emitted chunk shares audio with
-   *                         its predecessor (timer-path overlap, or VAD
-   *                         max-utterance carry). When false, dedup is
-   *                         skipped — repeated phrases across distinct
-   *                         utterances ("thank you" said in two separate
-   *                         sentences with a pause between them) are NOT
-   *                         duplicates and must not be trimmed. Default
-   *                         is `true` for backward compatibility with the
-   *                         fixed-timer path which always had overlap.
+   * Returns the text to keep (possibly trimmed), or "" to drop a duplicate segment. `source` is
+   * 'mic' | 'meeting' (dedup is per-source); `time` is epoch-ms.
+   * `isContinuation` means the chunk shares audio with its predecessor; when false dedup is
+   * skipped, since repeats across separate utterances are not duplicates. Defaults to `true`.
    */
   dedup(source: string, text: string, time: number, isContinuation: boolean = true): string {
     const currTokens = tokenize(text);

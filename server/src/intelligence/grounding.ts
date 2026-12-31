@@ -1,10 +1,8 @@
 /**
- * Is a model's quote really in the transcript?
- *
- * Models tidy stutters and ASR errors ("John" → "Jordan"), so a
- * character-exact match is the wrong bar. A quote is grounded when at least
- * 80% of its words appear together, inside one stretch of transcript twice
- * its length. Shared by the live agenda tracker and `npm run eval:agenda`.
+ * Is a model's quote really in the transcript? Models tidy stutters and ASR errors, so exact match
+ * is the wrong bar: at least 80% of its words must appear inside one stretch of transcript twice
+ * its length.
+ * Shared by the live agenda tracker and `npm run eval:agenda`.
  */
 const GROUNDED_COVERAGE = 0.8;
 

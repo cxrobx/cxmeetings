@@ -16,12 +16,8 @@ export interface StoredCoachCard {
 }
 
 /**
- * The coach cards a stored session showed, oldest first.
- *
- * `coach_suggestion` holds them from 2026-09-22 on. Older sessions only have
- * the event log's `coach.suggestion` lines — headline, kind and time, but not
- * the suggested wording — which is still enough to see what the coach flagged
- * and when (the 09-21 call's 12 cards are recoverable this way).
+ * Coach cards a stored session showed, oldest first. Sessions without `coach_suggestion` rows only
+ * have the event log's `coach.suggestion` lines: headline, kind and time, not the wording.
  */
 export function readStoredCoach(sessionDir: string): StoredCoachCard[] {
   const dbPath = join(sessionDir, 'session.db');

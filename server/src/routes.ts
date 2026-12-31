@@ -104,10 +104,8 @@ function runPreflightChecks(transcriptionAvailable: boolean | null, providerName
 export function createRoutes(ctx: RouteContext): Router {
   const router = Router();
 
-  // POST /transcribe - legacy HTTP audio ingress. The app streams audio over
-  // WebSocket; this path bypasses dedup + the transcript stitcher, so
-  // anything using it writes divergent (fragmented, un-deduped) transcript
-  // rows. Gated off unless explicitly re-enabled.
+  // POST /transcribe: legacy HTTP audio ingress, gated off unless re-enabled. It bypasses dedup
+  // and the stitcher, so it writes fragmented, un-deduped transcript rows.
   router.post('/transcribe', async (req, res) => {
     if (process.env.COPILOT_ENABLE_HTTP_TRANSCRIBE !== '1') {
       res.status(410).json({
@@ -376,10 +374,8 @@ export function createRoutes(ctx: RouteContext): Router {
     }
   });
 
-  // Pre-meeting prep: the user's own records (email, past sessions, vault
-  // notes) + a web-research agent → a brief and a suggested agenda. User-
-  // initiated from the start form; runs on the subscription CLI. Streams
-  // NDJSON so the form can show what the agent is doing:
+  // Pre-meeting prep from the user's records plus a web-research agent, on the subscription CLI.
+  // Streams NDJSON:
   //   {"type":"progress","message":"Searching: …"} … then
   //   {"type":"result", brief, agenda, sources, mode, stats} or {"type":"error", message}
   router.post('/meeting/prep', async (req, res) => {

@@ -129,10 +129,9 @@ describe('buildMeetingFilename', () => {
   });
 
   it('truncates an over-budget topic instead of replacing it with "Meeting"', () => {
-    // cxnotes' 09-08 bug, which this mirror carried verbatim: `Meeting` sat on
-    // the ladder ahead of truncation and always fits, so a topic a few
-    // characters over became the word "Meeting". The old budget test passed
-    // WITH the bug because it checked the shape, not that a word survived.
+    // `Meeting` sat on the ladder ahead of truncation and always fits, so a slightly long topic
+    // became the word "Meeting".
+    // The old budget test passed because it checked shape, not that a word survived.
     const name = buildMeetingFilename({
       title: 'CX Ventures Quarterly Architecture Review',
       attendees: 'Chris',

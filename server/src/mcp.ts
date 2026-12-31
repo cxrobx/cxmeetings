@@ -1,31 +1,14 @@
 /**
- * Meeting Copilot as a stdio MCP server, so an outside agent (QuickAsk, Claude
- * Code) can drive the live meeting.
- *
- * A THIN CLIENT of the running copilot server: every tool is one request to it
- * (HTTP for reads, the WebSocket for actions) and the answer is the one the
- * copilot's own warm sessions produce for its own UI. This process never calls
- * a model, so a question costs what the menu bar's Ask box costs, and its
- * answer lands in the dashboard too.
- *
- * Connection: the owner-only Unix socket (~/.meeting-copilot/copilot.sock,
- * 0600) first, then 127.0.0.1:COPILOT_PORT (17890). Neither has auth or an
- * origin check; the socket is preferred because only this user can open it.
- *
- * Correlation: requests carry a `requestId`, and the server answers it on this
- * socket alone (`request.ack`, and `request.result` for pulse and suggest; see
- * "Request correlation" in index.ts), so another client asking at the same
- * moment can't hand us its answer. A server built before that change sends no
- * ack; then answers are matched by what they look like (the question's text,
- * the card title, the ask kind), which is right unless two clients ask the
- * same thing at the same moment. structuredContent.correlated says which.
- *
- * Protocol: newline-delimited JSON-RPC 2.0 on stdin/stdout (initialize,
- * notifications/*, ping, tools/list, tools/call). Logs go to stderr only.
- *
- *   node server/dist/mcp.js          (or bin/meeting-copilot-mcp)
- *   env: MEETING_COPILOT_SOCKET  socket path ('none' = TCP only)
- *        COPILOT_PORT            TCP port (default 17890)
+ * Stdio MCP server, a THIN CLIENT of the running copilot server: it never calls a model. It tries
+ * the owner-only Unix socket (~/.meeting-copilot/copilot.sock, 0600) first, then
+ * 127.0.0.1:COPILOT_PORT (17890); neither has auth or an origin check.
+ * Requests carry a `requestId` answered on this socket alone (see "Request correlation" in
+ * index.ts); a server without it sends no ack, so answers are matched by appearance, and
+ * structuredContent.correlated says which.
+ * Newline-delimited JSON-RPC 2.0 on stdin/stdout; logs go to stderr only.
+ *   node server/dist/mcp.js (or bin/meeting-copilot-mcp)
+ *   env: MEETING_COPILOT_SOCKET (socket path, 'none' = TCP only), COPILOT_PORT (TCP port, default
+ *   17890)
  */
 import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';

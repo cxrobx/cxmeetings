@@ -6,17 +6,11 @@ import { snapshotKind, type StagedTab, type StagedTabSnapshotKind } from '../pre
 import { buildKitPage, escapeHtml } from './view-page.js';
 
 /**
- * Evidence tabs: a staged prep's live pages and snapshots, for switching to
- * mid-meeting and pasting into the call chat (prep/staged.ts has the format).
- *
- * The dashboard shows them as tabs atop its main column (Onyx's design), a
- * snapshot in place from /file. Its ↗ Browser tab rides the card ↗ path
- * (GET /present/action/:id/view): GET /present/evidence/:i/view is a
- * same-server page outside /present, which the app's navigation policy hands
- * to the default browser. A live URL goes there directly, since that is where
- * the logins are. The server only ever
- * serves a snapshot by its index in the session's own prep.json, never by a
- * path from the request.
+ * Evidence tabs: a staged prep's live pages and snapshots (format in prep/staged.ts). GET
+ * /present/evidence/:i/view is a same-server page outside /present, so the app hands it to the
+ * default browser; a live URL goes straight there, where the logins are.
+ * The server only serves a snapshot by its index in the session's own prep.json, never by a path
+ * from the request.
  */
 
 export interface EvidenceTabView {
@@ -118,11 +112,9 @@ export function buildEvidencePage(tab: StagedTab, fileUrl: string | null, kind: 
 }
 
 /**
- * The script an html snapshot gets when the dashboard shows it in a frame
- * (`/file?frame=1`): it tells the dashboard what is selected inside, so the
- * selection toolbar (Fact check, Explain, Add to chat) works on evidence too.
- * The frame is sandboxed without allow-same-origin, so this can only post a
- * message up; the dashboard checks it came from its own frame.
+ * Injected into a framed html snapshot (`/file?frame=1`) to report its selection to the dashboard.
+ * The frame is sandboxed without allow-same-origin, so it can only post a message up, and the
+ * dashboard checks it came from its own frame.
  */
 export const SELECTION_BRIDGE_SCRIPT = String.raw`(function () {
   var timer = null;

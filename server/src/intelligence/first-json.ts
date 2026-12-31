@@ -1,23 +1,12 @@
 /**
- * The first complete top-level JSON object in a model response.
- *
- * gpt-6-luna under a strict json_schema still keeps writing after it has
- * closed a valid object: a stray `"}`, "(Remember output contract…)",
- * `</|end|>`, or a second copy of the whole object. It did that on 16 of 128
- * agenda reconciles replayed on 2026-09-22 (gpt-5.6-luna never did). Every
- * live-path parser sliced from the first `{` to the LAST `}`, which swallows
- * that tail, so JSON.parse threw and each lane lost a good answer silently —
- * triage turning it into `actionable: false`, the worst of them.
- *
- * Walk from the first `{`, string- and escape-aware, and stop where depth
- * returns to zero. The old first-to-last slice stays as the fallback so
- * nothing that parsed before stops parsing.
- *
- * The same replay caught a worse shape once: a first object that is not JSON
- * at all (`{"id":"id":"a6",…` — strict json_schema did not hold), then
- * garbled text and the model's own "JSON malformed … Should correct", then a
- * corrected object. So every complete top-level object is tried in order,
- * and a caller's `accept` check picks the first one shaped like its answer.
+ * gpt-6-luna under a strict json_schema can keep writing after closing a valid object (stray `"}`,
+ * `</|end|>`, a second copy), so slicing from the first `{` to the LAST `}` made JSON.parse throw
+ * and lost good answers silently.
+ * Walk string- and escape-aware to where depth returns to zero; the first-to-last slice stays as
+ * the fallback.
+ * The first object may not even be JSON, with a corrected one after it, so every complete
+ * top-level object is tried in order and the caller's `accept` picks the first one shaped like its
+ * answer.
  */
 function balancedObjectFrom(text: string, start: number): string | null {
   let depth = 0;
@@ -53,10 +42,9 @@ const isObject = (v: unknown): v is Record<string, unknown> =>
   v !== null && typeof v === 'object' && !Array.isArray(v);
 
 /**
- * Each complete top-level object, in order, as [text, parsed]. An object that
- * fails to parse is skipped whole — the scan resumes after it, never inside
- * it, so a fragment of a broken answer is not mistaken for an answer. A span
- * that never closes (truncated output) ends the scan.
+ * Each complete top-level object as [text, parsed]. One that fails to parse is skipped whole,
+ * never scanned inside, so a fragment of a broken answer is not mistaken for an answer. A span
+ * that never closes ends the scan.
  */
 function* topLevelObjects(text: string): Generator<[string, Record<string, unknown>]> {
   let pos = text.indexOf('{');

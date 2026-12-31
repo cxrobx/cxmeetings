@@ -7,13 +7,10 @@ import type { WorkerResult } from '../workers/types.js';
 import { PENDING_NOTE } from '../workers/deep-follow-up.js';
 
 /**
- * A result card as its own page, for putting it in front of someone: the ↗
- * button opens it in a browser tab (GET /present/action/:id/view), and a
- * published link falls back to it when the polish agent's page is unusable.
- *
- * Two shapes. A mockup (or any `html` artifact) is the page itself and is
- * sent as-is. Anything else is markdown and goes into a reader page,
- * rendered on the server, in the house look (the HTML Artifact Kit below).
+ * A result card as its own page (GET /present/action/:id/view), also the fallback for a published
+ * link when the polish agent's page is unusable.
+ * A mockup or any `html` artifact is sent as-is; anything else is markdown rendered server-side
+ * into a reader page.
  */
 
 export interface ViewableAction {
@@ -72,12 +69,9 @@ export function formatWhen(completedAt: ViewableAction['completedAt']): string {
   return d.toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' });
 }
 
-// ─── The house look: Chris's HTML Artifact Kit ─────────────────────────────
-// Every page a card becomes wears the kit that Onyx's Artifacts wear
-// (~/.claude/docs/html-design: Solarized cream, JetBrains Mono, headings
-// coloured by level, dark mode by prefers-color-scheme). It is read live so
-// a kit change reaches these pages too; server/vendor/artifact-kit is the
-// snapshot used when that directory is missing (scripts/vendor-assets.sh).
+// Card pages wear Chris's HTML Artifact Kit (~/.claude/docs/html-design), read live so kit changes
+// reach them; server/vendor/artifact-kit is the snapshot when that directory is missing
+// (scripts/vendor-assets.sh).
 
 const VENDOR_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'vendor');
 
@@ -107,10 +101,8 @@ export interface KitPageOptions {
 }
 
 /**
- * A page in the kit's own shell (template.html with style.css inlined). One
- * altitude, so the level radios go, as the template says to. The nav is
- * authored here from the headings, never left to the template's script: the
- * page has to read with JS off (house convention 4).
+ * A page in the kit's shell, without the level radios. The nav is built here from the headings,
+ * not by the template's script, because the page must read with JS off (house convention 4).
  */
 export function buildKitPage(opts: KitPageOptions): string {
   const nav = opts.toc.length >= 3
@@ -135,11 +127,9 @@ export function buildKitPage(opts: KitPageOptions): string {
     .replace(/{{DATE}}/g, () => escapeHtml(opts.date));
 }
 
-// Markdown → HTML, on the server
-// The vendored browser build of marked, evaluated once in its own context
-// (the package is ESM, so `require` can't load its UMD). Raw HTML in the
-// markdown is shown as text and only web/mail links survive, so the page is
-// safe without DOMPurify and needs no script to read.
+// Server-side Markdown to HTML with the vendored browser build of marked, run in its own context
+// (ESM package, so `require` can't load its UMD).
+// Raw HTML shows as text and only web/mail links survive, so it is safe without DOMPurify.
 
 let markedLib: any = null;
 function markedModule(): any {

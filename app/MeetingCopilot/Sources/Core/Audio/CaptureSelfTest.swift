@@ -2,16 +2,9 @@ import AVFoundation
 import AppKit
 import Foundation
 
-/// `--capture-selftest <out.json>`: start both capture tracks for a few
-/// seconds, write how many buffers each delivered, and exit. No server, no
-/// session, nothing stored but the counts.
-///
-/// It has to run as the app, launched through LaunchServices
-/// (`open -n … --args --capture-selftest`), so it runs under the app's own
-/// signature, hardened runtime, entitlements and privacy grants. That is the
-/// point: a signing or entitlement change that would leave a meeting with a
-/// dead track fails here, before install (scripts/capture-selftest.sh, run by
-/// ship.sh). Run from a terminal, macOS would judge the terminal's grants.
+/// `--capture-selftest <out.json>`: start both tracks, count buffers and exit; nothing else stored.
+/// Must be launched through LaunchServices so it runs under the app's own signature, entitlements
+/// and grants, catching breakage before install (scripts/capture-selftest.sh, run by ship.sh).
 @MainActor
 enum CaptureSelfTest {
     static let flag = "--capture-selftest"
@@ -35,14 +28,10 @@ enum CaptureSelfTest {
         arguments.contains("--capture-selftest-meeting-signal")
     }
 
-    /// Runs until the mic has delivered a non-zero buffer and the meeting track
-    /// a buffer (or, with `needMeetingSignal`, a non-zero one), for at least 2 s,
-    /// or until `seconds` pass, and reports how long each track took.
-    ///
-    /// The meeting track needs something playing: a Core Audio process tap
-    /// delivers no buffers at all while no process makes sound (measured
-    /// 2026-10-02: 0 buffers in 20 s silent, the first within 0.3 s once a
-    /// sound played). scripts/capture-selftest.sh plays a near-silent tone.
+    /// Runs until the mic has a non-zero buffer and the meeting track a buffer (non-zero with
+    /// `needMeetingSignal`), at least 2 s, at most `seconds`.
+    /// A process tap delivers no buffers while nothing plays sound, so scripts/capture-selftest.sh
+    /// plays a near-silent tone.
     static func run(writingTo output: URL, seconds: Double = 20, needMeetingSignal: Bool = false) {
         let capture = AudioCaptureManager()
         appLog("[SelfTest] capture self-test, up to \(Int(seconds))s → \(output.path)")

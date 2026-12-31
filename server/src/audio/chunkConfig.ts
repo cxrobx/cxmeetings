@@ -1,10 +1,7 @@
 /**
- * Shared audio chunk configuration.
- *
- * These constants MUST stay in sync with Swift-side constants in
- * `app/MeetingCopilot/Sources/Core/Audio/AudioCaptureManager.swift`
- * (`chunkDurationSeconds`, `chunkOverlapSeconds`). Replay tooling reads
- * from here so latency comparisons against production are apples-to-apples.
+ * MUST stay in sync with Swift's `chunkDurationSeconds` and `chunkOverlapSeconds` in
+ * `app/MeetingCopilot/Sources/Core/Audio/AudioCaptureManager.swift`, so replay latency comparisons
+ * are valid.
  */
 
 export const CHUNK_DURATION_SECONDS = 4;

@@ -6,11 +6,9 @@ import { buildMeetingFilename, parseAttendees } from './filename.js';
 import { getVaultProfile } from './vaultProfile.js';
 
 /**
- * Files the end-of-meeting summary as a vault note, but only for calls nothing
- * else wrote up. Both this app and the companion recorder can capture one call,
- * and when both saved, every call landed twice. So the recorder wins: a call it
- * covered gets no note here. The gate lives here and not in the settings
- * because whether a call was covered is only known once it ends.
+ * Files the summary as a vault note only for calls the companion recorder didn't cover, so calls
+ * don't land twice. The gate is here, not in settings, because coverage is only known once the
+ * call ends.
  */
 
 /** Below this there is nothing a summary can honestly say. */
@@ -38,10 +36,9 @@ function stampToMs(name: string): number | undefined {
 }
 
 /**
- * True when the recorder has a session covering at least half of this call. Half,
- * not any overlap: the tail of the previous meeting often runs into this one.
- * An unreadable folder counts as not covered, because a duplicate note is
- * recoverable and a missing one is not.
+ * True when the recorder covers at least half the call (not any overlap, since the previous
+ * meeting's tail often runs in). An unreadable folder counts as not covered: a duplicate note is
+ * recoverable, a missing one is not.
  */
 export async function coveredByRecorder(
   startMs: number,

@@ -1,15 +1,10 @@
 import Foundation
 
-/// Cuts each source's 16 kHz mono PCM16 into 100 ms frames for live streaming
-/// transcription. Runs alongside the VAD chunks, which the server keeps as the
-/// fallback path; frames are what let text appear ~1 s after it is spoken
-/// instead of after a whole utterance.
-///
-/// Wire format (one binary WebSocket message per frame):
-/// `[tag byte][3,200 bytes PCM16 LE]`, tag `0x01` = mic, `0x02` = meeting.
-/// The server tells frames from JSON by that first byte (JSON starts with `{`).
-///
-/// Called from two capture threads (mic tap, meeting tap), so state is locked.
+/// Cuts each source's 16 kHz mono PCM16 into 100 ms frames for live transcription, alongside the
+/// VAD chunks (the server's fallback).
+/// Wire format, one binary message per frame: `[tag byte][3,200 bytes PCM16 LE]`, tag `0x01` = mic,
+/// `0x02` = meeting; the server tells frames from JSON by that byte.
+/// Called from two capture threads, so state is locked.
 final class AudioFrameStreamer: @unchecked Sendable {
     static let frameBytes = 3_200 // 100 ms × 16,000 samples/s × 2 bytes
     static let micTag: UInt8 = 0x01

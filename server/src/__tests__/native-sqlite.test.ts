@@ -3,13 +3,9 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-// Node 24.19+ aborts the process (SIGABRT, `Assertion failed: (env) != nullptr`
-// in node::RemoveEnvironmentCleanupHook) when V8's garbage collector frees a
-// better-sqlite3 11.x or 12.x statement: their node::ObjectWrap destructor runs
-// with no context entered (nodejs/node#65446). On 2026-10-02 it killed the
-// packaged server as a meeting started, a few hours after T230 pinned Node 24.
-// 13.x is built on Node-API and has no such destructor. A GC soak did not
-// reproduce the abort on demand, so the check is the version pair itself.
+// Node 24.19+ aborts when GC frees a better-sqlite3 11.x or 12.x statement (nodejs/node#65446);
+// 13.x uses Node-API and doesn't.
+// A GC soak didn't reproduce it, so the check is the version pair.
 const require = createRequire(import.meta.url);
 const FETCH_NODE = fileURLToPath(new URL('../../../scripts/fetch-node.sh', import.meta.url));
 

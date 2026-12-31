@@ -14,11 +14,8 @@ interface GrokSttResponse {
 }
 
 /**
- * GrokProvider — transcribes WAV buffers via xAI's batch STT REST endpoint.
- *
- * Grok Voice Transcribe 2.0 is the cloud default since 2026-09-22: 2.3%
- * AA-WER vs Nova-3's 5.2% on Artificial Analysis's non-streaming board, at
- * $0.10/hr of audio. Requires XAI_API_KEY. Plain fetch, no SDK.
+ * Transcribes WAV buffers via xAI's batch STT REST endpoint, the cloud default. Requires
+ * XAI_API_KEY.
  */
 export class GrokProvider implements TranscriptionProvider {
   private apiKey: string;

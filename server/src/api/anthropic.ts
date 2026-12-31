@@ -79,14 +79,9 @@ export async function anthropicTriageJson(
 }
 
 /**
- * Streaming Sonnet suggestion with prompt caching on the system prompt and
- * the stable context prefix. The variable tail (trigger reason + transcript
- * window) is sent uncached so each call only pays full input cost for the
- * bit that changes.
- *
- * `staticContext` is everything that stays the same across calls in a session
- * (project brief, context documents, agenda). `dynamicTail` is the
- * call-specific payload (trigger info, transcript window).
+ * Streaming Sonnet suggestion with prompt caching: `staticContext` (brief, documents, agenda) is
+ * stable across a session;
+ * `dynamicTail` (trigger, transcript window) is sent uncached.
  */
 export async function anthropicSuggestStream(params: {
   systemPrompt: string;

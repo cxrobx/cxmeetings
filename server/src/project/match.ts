@@ -1,17 +1,8 @@
 /**
- * Local project matching for the start form — no model, no network.
- *
- * Deliberately not an LLM call. Per the Jev decision note
- * (`~/Documents/CX/Resources/AI & Tooling/Jev.md` § *Jev vs a trained
- * classifier*), the first question on anything classification-shaped is whether
- * it beats NO model. Here it doesn't: project names are literal strings and a
- * meeting title usually contains one, so token overlap answers it in
- * microseconds, for nothing, with the meeting title — which carries client and
- * attendee names — never leaving the machine.
- *
- * Measured against the ten recorded sessions: 7 of 8 distinct titles matched
- * correctly, the miss being "Northwind" alone, which is genuinely ambiguous between
- * `cxventures` and `northwind-course-studio` and belongs to the human.
+ * Local project matching, deliberately no LLM: project names are literal strings that titles
+ * usually contain, so token overlap works and the title, with client and attendee names, never
+ * leaves the machine (see `~/Documents/CX/Resources/AI & Tooling/Jev.md`).
+ * Genuinely ambiguous titles belong to the human.
  */
 import type { ProjectInfo } from './index.js';
 
@@ -49,12 +40,8 @@ export interface ProjectMatch {
 }
 
 /**
- * Suggest projects for a meeting title / agenda.
- *
- * `minScore` is the floor for a suggestion the UI will act on. It sits at 0.5
- * because the real corpus separates cleanly: correct matches score 1.0 and the
- * one ambiguous case scores 0.33. A wrong pre-fill costs more than no pre-fill,
- * so the middle band is left to the human.
+ * `minScore` 0.5: in real data correct matches score 1.0 and the ambiguous one 0.33. A wrong
+ * pre-fill costs more than none, so the middle is left to the human.
  */
 export function suggestProjects(
   text: string,

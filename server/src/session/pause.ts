@@ -1,12 +1,7 @@
 /**
- * Meeting pause: the server's record of when a live session was paused.
- *
- * Paused means no audio is transcribed or streamed (nothing leaves the Mac,
- * nothing is billed), the capture watchdog stands down, and the timer reads
- * meeting time without the pauses. The app keeps its capture running so
- * Resume is instant and cannot fail; it only stops sending.
- *
- * Pure apart from the injected clock, so the arithmetic is testable.
+ * While paused no audio is transcribed or streamed (nothing leaves the Mac or is billed), the
+ * capture watchdog stands down and the timer excludes pauses. The app keeps capturing so Resume
+ * cannot fail.
  */
 
 export interface PauseSpan {

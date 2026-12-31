@@ -1,21 +1,10 @@
 /**
- * Jev gate in front of the coach's generative call.
- *
- * Measured on ten recorded sessions (2026-09-19): the coach ran 112 times in one
- * 40-minute meeting and surfaced 2 cards. 85 of those evaluations paid for a
- * Terra call ($0.0027 each) and were then withheld below the priority floor.
- * This gate spends ~$0.000042 to decide whether the Terra call is worth making,
- * which is what makes running the coach in EVERY meeting cheaper than today's
- * opt-in behaviour rather than dearer.
- *
- * THE ASYMMETRY THAT SETS THE THRESHOLDS (jev.md rule 3 — a threshold encodes
- * the cost of being wrong, not a quality bar):
- *   - a false OPEN  costs $0.0027 and nothing else; Terra's own priority and
- *     confidence floors still decide whether a card is shown
- *   - a false CLOSE costs a coaching moment in a live client meeting
- * So the signals compose with OR, the thresholds sit low, and any failure at all
- * opens the gate. This gate may only ever SAVE a call — it must never be the
- * reason coaching does not happen.
+ * Jev gate in front of the coach's generative call, cheap enough (~$0.000042 against $0.0027) to
+ * run the coach in EVERY meeting.
+ * A false OPEN costs only one Terra call, since Terra's own floors still decide what is shown; a
+ * false CLOSE loses a coaching moment in a live client meeting.
+ * So signals compose with OR, thresholds sit low and any failure opens the gate: it may only SAVE
+ * a call, never be the reason coaching does not happen (jev.md rule 3).
  */
 import { isJevAvailable, jevAsk, noul, redactForJev, type JevQuestion } from '../api/jev.js';
 import { isOpenAiApiAvailable } from '../api/openai.js';
@@ -128,14 +117,10 @@ export const jevMomentGate: MomentGate = async (tail, signal) => {
 /** Gate that always opens — the behaviour before this existed. */
 export const alwaysOpenGate: MomentGate = async () => ({ ...OPEN_UNGATED, reason: 'disabled' });
 
-// ─── OpenAI Decisions provider (opt-in: COPILOT_GATE_PROVIDER=decisions) ─────
-//
-// Same three questions, each mapped to a Decisions predicate. Its probabilities
-// sit lower than Jev's on the same moment, so it has its own thresholds: worth
-// was tuned to 0.05 on 176 real windows (2026-10-06), then held out on 172
-// others with the thresholds fixed beforehand — Opus-refereed recall 33/33 of
-// open moments, 31% of coach calls saved vs Jev's 10%, p50 94 ms vs 141 ms.
-// `npm run eval:moment-gate` reproduces both arms.
+// OpenAI Decisions provider (opt-in: COPILOT_GATE_PROVIDER=decisions): the same three questions as
+// predicates, with its own thresholds because its probabilities sit lower than Jev's.
+// worth was tuned to 0.05 and held out on other windows; `npm run eval:moment-gate` reproduces
+// both arms.
 const DECISIONS_URL = 'https://api.openai.com/v1/decisions';
 const DECISIONS_MODEL = process.env.COPILOT_DECISIONS_MODEL || 'gpt-6-luna';
 const DECISIONS_INPUT_PER_MILLION = 0.10; // no output charge

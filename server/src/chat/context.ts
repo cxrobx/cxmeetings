@@ -1,10 +1,7 @@
 /**
- * What the meeting chat knows: one text snapshot of the meeting, rebuilt for
- * every turn, and the user's turn with whatever they attached from the
- * dashboard (a highlighted line, a card, an evidence tab, the pulse).
- *
- * Pure: chat/service.ts reads the session and hands the pieces in, so the
- * budgets here are testable without a database.
+ * What the meeting chat knows: a text snapshot rebuilt every turn, plus the user's turn and
+ * attachments.
+ * Pure, so budgets are testable without a database.
  */
 
 export interface ChatTranscriptLine {

@@ -1,17 +1,10 @@
 #!/usr/bin/env tsx
 /**
- * Evaluate the production local transcription path against a real dual-track
- * Notes4Chris recording without starting a Meeting Copilot session or invoking
- * any intelligence provider.
- *
- * The evaluator intentionally calls the same TranscriptionService,
- * TranscriptDedup, and TranscriptStitcher classes used by index.ts. It never
- * writes audio and snapshots ~/.meeting-copilot before/after to catch accidental
- * audio persistence.
- *
- * Usage:
+ * Evaluates production local transcription (same TranscriptionService, TranscriptDedup,
+ * TranscriptStitcher) on a real Notes4Chris recording, with no session or intelligence provider.
+ * Never writes audio, and snapshots ~/.meeting-copilot before/after to catch audio persistence.
  *   npm run eval:audio -- <recording-dir> [--minutes 5] [--reference-dir <dir>]
- *     [--show-transcript]
+ *   [--show-transcript]
  */
 
 import {

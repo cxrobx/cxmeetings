@@ -1,12 +1,7 @@
 import Foundation
 
-/// Shared helpers for writing 16 kHz mono 16-bit PCM WAV data. Used by
-/// both the fixed-timer emit path in `AudioCaptureManager` and the
-/// VAD-driven `VADEmitter`. Previously duplicated in each file; extracted
-/// so changes to the WAV wire format happen in one place.
-///
-/// whisper-server accepts this exact layout (standard 44-byte header +
-/// signed 16-bit little-endian PCM samples, mono, 16 kHz).
+/// 16 kHz mono 16-bit PCM WAV writing, shared by the timer path and `VADEmitter`: standard 44-byte
+/// header plus little-endian samples, which whisper-server accepts.
 enum AudioWAV {
     static let sampleRate: UInt32 = 16_000
     static let channels: UInt16 = 1

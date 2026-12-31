@@ -16,10 +16,10 @@ private final class Reading: @unchecked Sendable {
     func set(_ value: Double) { lock.withLock { first = first ?? value } }
 }
 
-/// Folds and turns the simulator with the events Device Hub sends, from inside the simulator.
-/// XCUIDevice has a hinge too, but the iOS 27.2 simulator ignores it, and naming its class
-/// would stop these tests from loading in the MacBook Pro's Xcode 27.0.
-/// The events' layout comes from duoctl (github.com/skarol/duoctl, MIT).
+/// Folds and turns the simulator with Device Hub's events: the iOS 27.2 simulator ignores
+/// XCUIDevice's hinge,
+/// and naming its class breaks loading in Xcode 27.0. Event layout from duoctl
+/// (github.com/skarol/duoctl, MIT).
 private enum Hinge {
     private typealias CreateClient = @convention(c) (CFAllocator?, Int32, CFDictionary?) -> Unmanaged<AnyObject>?
     private typealias Serialize = @convention(c) (CFTypeRef, CFOptionFlags) -> Unmanaged<CFData>?

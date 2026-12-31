@@ -1,15 +1,8 @@
 import Foundation
 
-/// User-facing toggles persisted via UserDefaults. Matches the pattern
-/// already used in `MeetingCopilotApp` for `hasCompletedOnboarding` +
-/// `sessionRetentionDays`.
-///
-/// Env-var overrides beat UserDefaults so `open -a "Meeting Copilot"
-/// --env MC_USE_VAD_EMIT=0` can flip behavior without touching settings.
-/// Env values are read at process start — toggling them requires an app
-/// relaunch. UserDefaults is read on every call so SettingsView can flip
-/// without restart (VAD path reads the flag at `startCapture` time, so
-/// changes take effect on the next session, not mid-capture).
+/// Toggles in UserDefaults; env vars override (e.g. `--env MC_USE_VAD_EMIT=0`) but are read only at
+/// process start.
+/// UserDefaults is read on every call; VAD changes apply from the next session.
 enum AppSettings {
     private enum Key {
         static let useVADEmitter = "useVADEmitter"
@@ -29,12 +22,10 @@ enum AppSettings {
         case screenCaptureKit = "sck"
     }
 
-    /// Meeting-audio backend. Defaults to the process tap; macOS < 14.2 or a
-    /// tap that fails to start falls back to ScreenCaptureKit automatically.
-    /// Rollback without a rebuild:
-    /// `defaults write com.christopherrobinson.meeting-copilot meetingAudioSource sck`
-    /// (or launch with `MC_MEETING_AUDIO=sck`). Read at `startCapture`, so a
-    /// change takes effect on the next session.
+    /// Defaults to the process tap, falling back to ScreenCaptureKit below macOS 14.2 or on tap
+    /// failure.
+    /// Rollback without rebuild: `defaults write com.christopherrobinson.meeting-copilot
+    /// meetingAudioSource sck` (or `MC_MEETING_AUDIO=sck`). Applies next session.
     static var meetingAudioSource: MeetingAudioSource {
         if let env = ProcessInfo.processInfo.environment["MC_MEETING_AUDIO"],
            let source = MeetingAudioSource(rawValue: env.lowercased()) {
@@ -47,12 +38,10 @@ enum AppSettings {
         return .processTap
     }
 
-    /// Which microphone the mic track records from: `builtin` (default),
-    /// `default` (follow macOS's default input, the pre-2026-09-25 behaviour),
-    /// or a device's exact name. See `MicDevicePicker` for why the built-in mic
-    /// is the default.
-    /// `defaults write com.christopherrobinson.meeting-copilot micDevice default`
-    /// (or launch with `MC_MIC_DEVICE=default`). Read each time the mic starts.
+    /// Mic device: `builtin` (default), `default` (macOS's default input), or an exact device name
+    /// (see `MicDevicePicker`).
+    /// `defaults write com.christopherrobinson.meeting-copilot micDevice default` (or
+    /// `MC_MIC_DEVICE=default`). Read each time the mic starts.
     static var micDevice: MicDevicePicker.Preference {
         if let env = ProcessInfo.processInfo.environment["MC_MIC_DEVICE"] {
             return MicDevicePicker.Preference(setting: env)
@@ -76,11 +65,8 @@ enum AppSettings {
         UserDefaults.standard.set(trimmed.isEmpty ? "builtin" : trimmed, forKey: Key.micDevice)
     }
 
-    /// Whether the VAD-driven chunk emitter is active. When false, falls
-    /// back to the 3-second fixed timer path in AudioCaptureManager.
-    ///
-    /// Enabled by default after soak testing; the environment and stored
-    /// preference remain available as an immediate rollback switch.
+    /// VAD chunk emitter on by default; false falls back to the 3-second timer. The env var and
+    /// stored preference are the immediate rollback switch.
     static var useVADEmitter: Bool {
         if let env = ProcessInfo.processInfo.environment["MC_USE_VAD_EMIT"] {
             return env == "1" || env.lowercased() == "true"

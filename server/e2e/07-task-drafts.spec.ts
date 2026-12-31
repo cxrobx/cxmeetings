@@ -3,10 +3,9 @@ import { run, watchPage } from './helpers.js';
 
 const TASK = '[task]'; // chat/fake.ts FAKE_CHAT_TASK_MARKER
 
-// Catches: a draft that files without the user's click, edits that never reach
-// the filing, a filed task that reads as a draft again after a reload, and the
-// pulse's + Task opening nothing. The server's filer is chat/fake.ts's: it
-// hands out T9001, T9002… and never touches the real CXTasks.
+// Catches: a draft filing without a click, edits not reaching the filing, a filed task reading as
+// a draft after reload, and the pulse's + Task opening nothing.
+// chat/fake.ts's filer hands out T9001, T9002… and never touches real CXTasks.
 test('a task drafted in the chat files only on File, with the edits, and stays filed', async ({ page }) => {
   const watch = watchPage(page);
   await page.goto(run.replayUrl);

@@ -33,11 +33,8 @@ export function readReviews(): ReviewRecord[] {
 }
 
 /**
- * Append one record, atomically (write tmp → rename). Best-effort.
- * Records are keyed by `sessionId`: re-reviewing the same meeting (e.g. from
- * the past-meetings "Review" button) REPLACES its prior record rather than
- * appending a duplicate, so cross-meeting trends never double-count one session.
- * The file stays in the order the meetings happened, whenever each was reviewed.
+ * Atomic append, best-effort. A record with the same `sessionId` is REPLACED so trends never
+ * double-count a session; the file stays in meeting order, whenever reviewed.
  */
 export function appendReview(record: ReviewRecord): void {
   try {
@@ -104,13 +101,10 @@ const TALK_SHARE_LIMIT = 0.55;
 const NEXT_STEP_RE = /next step|next action|owners?\b|close with|before the call ends|end (?:with|every)/i;
 
 /**
- * What the last few self-reviews keep saying, as goals for the next meeting.
- *
- * Deterministic, no model: a dimension scored 2/5 or lower in at least half
- * the window, a talk share over 55% in at least half, and a missing next step
- * named in the goals of at least two. One review is a meeting, not a pattern,
- * so fewer than two returns null. On 2026-09-22's six reviews this gives
- * concision (4 of the last 5), talk share (3 of 5) and next step (4 of 5).
+ * Goals for the next meeting from recent self-reviews, no model: a dimension at 2/5 or lower in at
+ * least half the window, talk share over 55% in at least half, or a missing next step named in the
+ * goals of at least two.
+ * Fewer than two reviews returns null: one meeting is not a pattern.
  */
 export function standingGoals(all: ReviewRecord[] = readReviews(), window = 5): StandingGoals | null {
   const recent = all.slice(-window);

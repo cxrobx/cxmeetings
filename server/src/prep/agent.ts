@@ -1,12 +1,7 @@
-// Meeting prep, step 2: a quick research agent. It starts from what the
-// user's own records say (prep/gather.ts), researches the other side on the
-// web — the people, their companies, what they do, recent news — works out
-// where the two sides overlap, and hands back a brief plus a short agenda the
-// live tracker can check off.
-//
-// Runs on the `claude` CLI (subscription — claudeSuggest strips any API key
-// from the child env), so a prep costs nothing metered. If web research fails
-// or runs long, a tool-less pass over the local records still produces an
+// Meeting prep, step 2: a research agent that starts from prep/gather.ts, searches the web and
+// returns a brief and short agenda. Runs on the `claude` CLI (subscription), so nothing is
+// metered.
+// If web research fails or runs long, a tool-less pass over local records still produces an
 // agenda: the button must never come back empty-handed when there is context.
 
 import { duoHost } from '../session/root.js';

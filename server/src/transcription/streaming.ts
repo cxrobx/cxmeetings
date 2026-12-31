@@ -1,18 +1,9 @@
 /**
- * Live streaming transcription (Grok) for both audio sources.
- *
- * The app sends every source twice: 100 ms PCM frames for this streamer, and
- * the VAD utterance chunks it always sent. While a source's stream is healthy,
- * its chunks are held briefly and not transcribed. If the stream fails, the
- * open line is closed with what Grok had, the held chunks that reach past it
- * are handed back (`replay`) for the local backend, and the stream reconnects
- * with backoff. So a network blip costs at most a re-transcribed tail, never
- * lost speech.
- *
- * Emits the same `{ segment, final }` events as TranscriptStitcher, so the
- * existing broadcast / persist path handles both. Grok's partials are the whole
- * utterance so far, so each one REPLACES the open line's text; they are not
- * appended like the stitcher's chunk fragments.
+ * Live Grok streaming for both sources. The app also sends VAD chunks, held while the stream is
+ * healthy; on failure the open line closes and chunks reaching past it are returned (`replay`) for
+ * the local backend, so a blip never loses speech.
+ * Same `{ segment, final }` events as TranscriptStitcher, but each partial is the whole utterance
+ * so far and REPLACES the line's text instead of appending.
  */
 
 import { EventEmitter } from 'node:events';
@@ -31,10 +22,9 @@ const DEFAULT_BACKOFF_MS = [1_000, 2_000, 4_000, 8_000, 15_000];
 /** Close a long monologue at a locked sentence end, so one line doesn't grow forever. */
 const MAX_OPEN_WORDS = 80;
 /**
- * How long a line stays open after Grok's speech_final (300 ms of silence).
- * People breathe mid-thought for 300-700 ms, so closing on speech_final split
- * one speaker's sentence into three or four lines (2026-09-25). The same
- * speaker resuming inside this window grows the same line in place.
+ * How long a line stays open after speech_final (300 ms of silence). People breathe mid-thought
+ * for 300-700 ms, so closing on speech_final split sentences; resuming inside this window grows
+ * the same line.
  */
 const DEFAULT_HOLD_MS = 1_200;
 /** Frames waiting for a (re)connecting stream: 10 s, oldest dropped past that. */
@@ -118,10 +108,8 @@ function joinText(left: string, right: string): string {
 const normWords = (t: string) => t.toLowerCase().replace(/[^a-z0-9'\s]/g, ' ').split(/\s+/).filter(Boolean);
 
 /**
- * Grok's later events repeat the whole utterance, but its formatting can shift
- * between them ("about like," → "about, like,"), so an exact prefix test misses
- * the repeat and the line doubles. Compare words instead: when `text` restates
- * `locked`, it is the fresher full utterance and replaces it.
+ * Grok repeats the whole utterance but may reformat it between events, so an exact prefix test
+ * doubles the line. Compare words: when `text` restates `locked`, it replaces it.
  */
 /** Drop the first `n` normalized words from `text`, keeping its original formatting. */
 export function dropLeadingWords(text: string, n: number): string {
@@ -305,10 +293,8 @@ export class StreamingTranscriber<TChunk = unknown> extends EventEmitter {
    */
   claimChunk(source: Source, captureEndedAtMs: number, chunk: TChunk): boolean {
     const state = this.state(source);
-    // While the stream is healthy it owns the transcript, gated stretches
-    // included: sending the gate's leftovers to the local backend as well was
-    // tried and measured on three meetings, and it rescued ~0.1% of words
-    // while adding ~18 duplicate or junk words per word rescued.
+    // A healthy stream owns the transcript, gated stretches included: also sending the gate's
+    // leftovers to the local backend added far more duplicate or junk words than it rescued.
     if (this.isHealthy(source)) {
       const cutoff = this.now() - this.replayWindowMs;
       state.held = state.held.filter((h) => h.endMs >= cutoff);

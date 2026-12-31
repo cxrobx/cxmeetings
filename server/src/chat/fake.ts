@@ -4,13 +4,9 @@ import type { ChatAnswerer } from './service.js';
 import type { TaskFiler } from '../cxtasks/client.js';
 
 /**
- * A scripted chat answerer for the ship gate's browser tests (server/e2e/).
- * It spends nothing, and its reply names the meeting it was handed, which
- * proves the snapshot reached the answerer.
- *
- * On abort it resolves quietly with what it has streamed, the way the openai
- * SDK does (gotcha #29), so the e2e Stop test fails if the service stops
- * checking the signal after the answer returns.
+ * Scripted chat answerer for server/e2e/: spends nothing and names the meeting it was handed.
+ * On abort it resolves quietly with what it streamed, like the openai SDK (gotcha #29), so the
+ * Stop test fails if the service stops checking the signal.
  */
 
 /** A question containing this streams slowly enough to press Stop mid-answer. */

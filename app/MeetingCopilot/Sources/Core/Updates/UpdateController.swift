@@ -20,10 +20,8 @@ enum UpdatePolicy {
         inMeeting
     }
 
-    /// Work the server is still doing for a meeting that has just ended (its
-    /// summary and review run after the session stops). Quitting kills the
-    /// server, so a held install waits for this to reach zero. Reads
-    /// `workers.byState` from GET /debug.
+    /// Server work after a meeting ends (summary, review), from `workers.byState` in GET /debug.
+    /// Quitting kills the server, so a held install waits for zero.
     static func busyWorkers(debugJSON: Data) -> Int? {
         guard let root = try? JSONSerialization.jsonObject(with: debugJSON) as? [String: Any],
               let workers = root["workers"] as? [String: Any],
@@ -39,13 +37,9 @@ enum UpdatePolicy {
 
 // MARK: - Controller
 
-/// Sparkle 2: checks the appcast named by SUFeedURL once a day and from the
-/// menu bar's Updates button, verifies the archive's EdDSA signature against
-/// SUPublicEDKey before extracting it, and asks before installing
-/// (SUAutomaticallyUpdate is off). It stays out of meetings: background checks
-/// wait until the meeting is over, and an install the user accepted mid-meeting
-/// waits until the meeting and its close-out work have finished
-/// (docs/updates.md).
+/// Sparkle 2: daily and on-demand appcast checks, EdDSA signature verified before extracting, asks
+/// before installing (SUAutomaticallyUpdate off).
+/// Checks and accepted installs wait until the meeting and close-out work finish (docs/updates.md).
 @MainActor
 final class UpdateController: NSObject {
     private var controller: SPUStandardUpdaterController?

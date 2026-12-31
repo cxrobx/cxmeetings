@@ -9,12 +9,9 @@ import WebSocket from 'ws';
 import { callTool, NO_MEETING, type Endpoint } from '../mcp.js';
 
 /**
- * The MCP against a REAL second copilot server (this checkout's src/index.ts)
- * in a throwaway HOME, set up like the e2e ship gate (e2e/harness.ts): no API
- * keys, no `claude` on PATH, the scripted chat answerer, the pulse off. It
- * proves the server side of requestId: acks reach the asker only, and an
- * answer is matched to its own question while another client asks too.
- * Never touches the live app: its socket is under the throwaway HOME.
+ * MCP against a REAL second copilot server in a throwaway HOME (no API keys, no `claude`, scripted
+ * chat, pulse off), never the live app.
+ * Proves requestId: acks reach only the asker and answers match their own question.
  */
 
 const SERVER_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');

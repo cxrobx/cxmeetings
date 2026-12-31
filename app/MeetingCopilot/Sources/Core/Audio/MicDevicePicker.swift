@@ -1,15 +1,9 @@
 import CoreAudio
 import Foundation
 
-/// Which input device the mic track records from.
-///
-/// Following the system default put the mic on AirPods whenever they were
-/// connected. Opening an AirPods mic drops them into the call profile, and any
-/// later renegotiation stops a running AVAudioEngine: on 2026-09-25 the mic
-/// died 28 s into a client meeting (gotcha #28). CXNotes, pinned to the
-/// built-in mic, kept recording through the same call. So the default is the
-/// built-in mic, with the system default as the fallback when there is none
-/// (lid closed, Mac mini).
+/// Which input the mic records from. The default is the built-in mic, not the system default:
+/// opening an AirPods mic enters call mode, and later renegotiation stops the engine (gotcha #28).
+/// The system default is the fallback when there is no built-in mic.
 enum MicDevicePicker {
     struct InputDevice: Equatable {
         let id: AudioDeviceID
@@ -47,10 +41,8 @@ enum MicDevicePicker {
         }
     }
 
-    /// The devices to try in order: the chosen one, then the system default
-    /// (nil). On 2026-10-02 the built-in mic would not start (`-10868`) while
-    /// AirPods were in a call, and with no second attempt the session never
-    /// began; the AirPods mic, the system default, started at once.
+    /// Devices to try in order: the chosen one, then the system default (nil). The built-in mic can
+    /// fail (`-10868`) while AirPods are in a call.
     static func attempts(_ preference: Preference, from devices: [InputDevice]) -> [InputDevice?] {
         guard let device = choose(preference, from: devices) else { return [nil] }
         return [device, nil]

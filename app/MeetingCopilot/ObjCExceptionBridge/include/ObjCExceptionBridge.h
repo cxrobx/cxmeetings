@@ -5,16 +5,10 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-// Lets Swift catch Obj-C NSExceptions raised by AVFoundation / CoreAudio APIs
-// (e.g. AVAudioNode -installTapOnBus:bufferSize:format: raises a format-mismatch
-// NSException during device transitions, which Swift cannot catch with do/try
-// and therefore terminates the process). Wrap the offending call in a block
-// passed to +catching:error:; on exception the call returns NO and populates
-// `error` with the exception's reason / name / userInfo.
-//
-// Method named `catching:error:` instead of `tryBlock:error:` because Swift's
-// importer renames `try`-prefixed selectors and would force the call site to
-// use awkward backticks (`ObjCExceptionBridge.\`try\` { ... }`).
+// Lets Swift catch Obj-C NSExceptions from AVFoundation / CoreAudio (e.g. `installTapOnBus` on
+// device transitions), which otherwise terminate the process.
+// On exception `catching:error:` returns NO and fills `error`. Not named `tryBlock:error:`,
+// because Swift renames `try`-prefixed selectors.
 @interface ObjCExceptionBridge : NSObject
 
 + (BOOL)catching:(__attribute__((noescape)) void (^)(void))block

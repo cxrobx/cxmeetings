@@ -1,27 +1,12 @@
 /**
- * `npm run eval:chat` — replays every real meeting-chat question through two
- * OpenAI models and has a different model (Opus, subscription CLI) judge the
- * answers blind.
- *
- * Each question is rebuilt the way ChatService builds it (the real snapshot
- * code via its private snapshotInput, the stored earlier turns via
- * historyFor), but as of the moment it was asked: the transcript and
- * summaries are cut at the question's time. What a replay cannot have is the
- * live server's context (private goals, ranked reference docs, live agenda
- * coverage), so both arms go without it.
- *
- * The judge sees each pair twice, in both orders. A model wins a question only
- * when both orders pick it; a split is a tie. That cancels position bias,
- * which is the usual way a blind A/B lies.
- *
- *   npm run eval:chat                                    # luna vs gpt-6.2-sol
- *   npm run eval:chat -- --a gpt-6-luna --b gpt-6.2-astra
- *   npm run eval:chat -- --limit 3 --out <dir>
- *   npm run eval:chat -- --a gpt-6.2-sol --b gpt-6.2-sol --tier-a default --tier-b fast --no-judge --rounds 3
- *     (a latency A/B of OpenAI's fast tier: same model, no judge, rounds interleaved)
- *
- * Metered: both arms bill OpenAI (the session budget guard's prices). The
- * judge runs on the subscription CLI.
+ * `npm run eval:chat`: replay every real chat question through two OpenAI models, judged blind by
+ * Opus, each pair in both orders (a split is a tie) to cancel position bias. Questions are rebuilt
+ * as of when asked, without live-only context.
+ *   npm run eval:chat # luna vs gpt-6.2-sol
+ *   npm run eval:chat -- --a gpt-6-luna --b gpt-6.2-astra [--limit 3 --out <dir>]
+ *   npm run eval:chat -- --a gpt-6.2-sol --b gpt-6.2-sol --tier-a default --tier-b fast --no-judge
+ *   --rounds 3 (latency A/B of the fast tier) Metered: both arms bill OpenAI; the judge runs on
+ *   the subscription CLI.
  */
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';

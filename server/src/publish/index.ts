@@ -9,17 +9,11 @@ import type { PolishedPage } from './polish.js';
 import { newShareKey, shareUrl, type Uploader } from './uploader.js';
 
 /**
- * Publish a card as a public link, one click from the dashboard.
- *
- * Runs outside the worker slots, like the deep follow-up, so a publish never
- * queues an approved card behind it. One job at a time: publishing is rare,
- * and a second click while one runs is far more likely a double-click than
- * a second card.
- *
- * Every link is written twice: into the session's own `published.json`
- * (session isolation, and what the dashboard reads back on load) and onto the
- * global append-only `~/.meeting-copilot/published.jsonl`, so every live link
- * can be found and revoked later without opening each session.
+ * Publishes a card as a public link, outside the worker slots so it never queues an approved card;
+ * one job at a time.
+ * Every link is written to the session's `published.json` and the global append-only
+ * `~/.meeting-copilot/published.jsonl`, so live links can be found and revoked without opening
+ * each session.
  */
 
 export type PublishPhase = 'polishing' | 'uploading' | 'done' | 'failed' | 'revoked';

@@ -1,13 +1,6 @@
-// Upcoming-meeting lookup backed by cxmail's local SQLite database.
-//
-// cxmail (~/Projects/cxmail) parses calendar invites (ICS attachments) out of
-// email across all of the user's accounts into a `calendar_events` table. We
-// read that DB read-only — no OAuth, no API spend, no new consent surface.
-// The feature degrades to an empty list on ANY failure (missing DB, schema
-// drift, WAL lock) so the start form never breaks because of it.
-//
-// Coverage caveat: only events that arrived as email invites exist here.
-// Self-created calendar events with no invite email will not appear.
+// Upcoming meetings from cxmail's `calendar_events`, read-only; ANY failure gives an empty list so
+// the start form never breaks.
+// Only emailed invites exist here; self-created events don't appear.
 
 import Database from 'better-sqlite3';
 import { existsSync } from 'node:fs';
@@ -127,11 +120,9 @@ export function getUpcomingMeetings(opts: UpcomingOptions = {}): UpcomingMeeting
     resolved.push({ row, startMs, endMs });
   }
 
-  // Same invite arrives in multiple mailboxes (same event_uid), reschedules
-  // re-send with the same UID, and attendee RSVPs come back as METHOD:REPLY
-  // rows (often the ONLY trace of meetings the user organized himself) —
-  // latest created_at is the current truth, attendees union across all rows
-  // (a REPLY only lists the person who responded).
+  // The same invite arrives in several mailboxes and on reschedules (same event_uid); RSVPs are
+  // METHOD:REPLY rows, often the only trace of self-organized meetings.
+  // Latest created_at is truth; attendees union across rows.
   const byUid = new Map<string, { best: Resolved; all: Resolved[]; accounts: Set<string> }>();
   for (const r of resolved) {
     const key = r.row.event_uid || `${r.row.summary}|${Math.floor(r.startMs / 60000)}`;
@@ -312,10 +303,8 @@ export function cleanTitle(summary: string | null): string {
 }
 
 /**
- * The event's own DESCRIPTION from an unfolded ICS, still ICS-escaped (the
- * same form as cxmail's column — cleanDescription unescapes both). VALARM
- * blocks are dropped first: their DESCRIPTION ("This is an event reminder")
- * would otherwise stand in for an event that has none.
+ * The event's DESCRIPTION from an unfolded ICS, still escaped like cxmail's column.
+ * VALARM blocks are dropped first, or their "This is an event reminder" stands in.
  */
 export function icsDescription(unfoldedIcs: string): string | null {
   const withoutAlarms = unfoldedIcs.replace(/^BEGIN:VALARM[\s\S]*?^END:VALARM\r?$/gm, '');

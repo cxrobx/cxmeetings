@@ -55,11 +55,8 @@ struct MenuBarLabel: View {
                 }
                 .foregroundStyle(.yellow)
             case .live:
-                // The persistent recording cue (privacy requirement): the old
-                // 6px dot was easy to miss and the panel is not always-on-top.
-                // "REC + ticking timer" is unambiguous even in monochrome
-                // menubar rendering. sessionElapsedTime already ticks 1/s, so
-                // the label re-renders for free via @Observable.
+                // Persistent recording cue (privacy requirement): "REC + ticking timer" is
+                // unambiguous even in a monochrome menubar.
                 recLabel(color: .red)
             case .degraded:
                 // Degraded is STILL recording — must not look stopped.
@@ -207,12 +204,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
 
-        // Global hotkey: Cmd+Shift+M to toggle panel. Global key monitoring
-        // only receives events when the app has Accessibility trust — without
-        // it the hotkey silently works ONLY while a Copilot window is focused
-        // (the panel's local monitor). Log the truth instead of failing mute;
-        // PermissionsView offers the grant as an optional step. No forced
-        // prompt — a meeting tool must not nag.
+        // Global key monitoring needs Accessibility trust; without it Cmd+Shift+M works only while
+        // a Copilot window is focused.
+        // Log that rather than force a prompt: a meeting tool must not nag.
         NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] event in
             if event.modifierFlags.contains([.command, .shift]) && event.charactersIgnoringModifiers == "m" {
                 Task { @MainActor in

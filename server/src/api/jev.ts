@@ -1,23 +1,9 @@
 /**
- * TypeSafe (Jev) System One client.
- *
- * Jev returns typed judgments with calibrated probabilities instead of text:
- * you send `state` plus named `questions`, and each comes back as a number your
- * code can threshold. It is ~11x cheaper per call than the Luna triage path and
- * ~64x cheaper than the Terra coach path, at ~175ms p50 versus 1.3-1.7s — which
- * is why it gates the expensive generative calls rather than replacing them.
- *
- * It CANNOT write prose. Jev decides whether a moment is worth interrupting
- * for; Terra still writes the coaching advice.
- *
- * Division of labor (from ~/Projects/zen-mcp/docs/jev.md, learned the hard way):
- *   - CODE NARROWS   — builds the state, enforces every hard rule
- *   - JEV JUDGES     — makes only the calls code cannot
- *   - CODE DECIDES   — thresholds turn probabilities into actions; a
- *                      probability may only ever STOP something, never widen it
- *
- * Everything sent here leaves the machine, so transcript text is redacted
- * before it goes. See `redactForJev`.
+ * TypeSafe (Jev) System One: typed probabilities, far cheaper and faster than Luna triage or Terra
+ * coach, so it gates generative calls; it cannot write prose.
+ * CODE NARROWS (state, hard rules), JEV JUDGES only what code cannot, CODE DECIDES by thresholds;
+ * a probability may only ever STOP something, never widen it.
+ * Everything sent leaves the machine, so transcript text is redacted (`redactForJev`).
  */
 import { paidApiDisabled } from './killswitch.js';
 import { log } from '../logging.js';
@@ -26,11 +12,8 @@ import { beginLlmRequest, recordLlmUsage } from './budget.js';
 const ENDPOINT = process.env.TYPESAFE_ENDPOINT || 'https://api.typesafe.ai/v1/systemone';
 const MODEL = process.env.TYPESAFE_MODEL || 'jev-latest';
 
-// Dollars per million tokens. Input is TypeSafe's published rate. Output is
-// NOT published at the time of writing; 10x input is a deliberately pessimistic
-// placeholder so the per-session dollar ceiling errs toward stopping early.
-// Output is 50-80 tokens per call in practice, so the guess barely moves the
-// total either way. Override both if TypeSafe publishes real numbers.
+// Dollars per million tokens. Output is unpublished; 10x input is deliberately pessimistic so the
+// session ceiling errs toward stopping early. Override both once published.
 const INPUT_PER_MILLION = Number(process.env.COPILOT_JEV_INPUT_PER_MILLION || 0.042);
 const OUTPUT_PER_MILLION = Number(process.env.COPILOT_JEV_OUTPUT_PER_MILLION || 0.42);
 
@@ -82,11 +65,9 @@ export function redactForJev(value: string): string {
 }
 
 /**
- * Ask Jev a set of independent questions about one piece of state.
- *
- * Questions in a single call run in parallel and cannot see one another's
- * answers, so only batch genuinely independent ones. `state` is redacted here;
- * callers do not need to pre-redact, and double-redaction is harmless.
+ * Ask Jev independent questions about one state: they run in parallel and can't see each other, so
+ * batch only independent ones.
+ * `state` is redacted here.
  */
 export async function jevAsk(
   state: string,

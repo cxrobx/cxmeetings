@@ -23,10 +23,9 @@ export interface TranscriptSegment {
   sequence?: number;
   wordCount: number;
   /**
-   * @deprecated use `audioDurationSec` for audio length or
-   * `transcriptionLatencyMs` for processing time. Kept during v2 rollout so
-   * older consumers (Swift decoder, shared-transcript readers) don't break
-   * mid-deploy. Set to `audioDurationSec`.
+   * @deprecated use `audioDurationSec` for audio length or `transcriptionLatencyMs` for processing
+   * time. Set to `audioDurationSec` so older consumers (Swift decoder, shared-transcript readers)
+   * don't break mid-deploy.
    */
   duration: number;
 }

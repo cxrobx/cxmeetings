@@ -5,27 +5,13 @@ import { cliEffortArgs, type CliEffort } from './model-config.js';
 import { resultError } from './refusal.js';
 
 /**
- * Persistent (warm) `claude` sessions for the hot, frequent, *stateless*
- * realtime calls (triage / agenda / suggest).
- *
- * Why: cold-spawning `claude --print` per call boots a whole Node + Claude Code
- * runtime each time (~2.7s + cold-start CPU). Keeping ONE long-lived process
- * per (model, systemPrompt) and feeding it turns over stdin (stream-json)
- * amortizes that — warm turns land in ~1.5–2.5s on the subscription and, more
- * importantly, stop spawning a process every 15s during a meeting (CPU/battery).
- *
- * The catch (measured): a persistent session is ONE growing conversation, but
- * our calls are independent. Input tokens climb every turn, and old turns bleed
- * into new ones. So each session RECYCLES after a few turns to bound context,
- * and self-disposes when idle. Any failure falls back to the caller's existing
- * cold-spawn path, so this is strictly a fast-path optimization — never a
- * new failure mode.
- *
- * Auth note: same `claude` binary as the cold path → subscription/OAuth, because
- * spawnProcess() strips ANTHROPIC_API_KEY/ANTHROPIC_AUTH_TOKEN from the child env.
- * (A *live* key in env makes the CLI bill the API console instead of the
- * subscription — that silently cost ~19M tokens on 2026-06-17, hence the strip.)
- * Built-in tools are NOT available here — tool-using calls must stay on the cold path.
+ * Warm `claude` sessions for the hot *stateless* realtime calls (triage / agenda / suggest): one
+ * long-lived process per (model, systemPrompt) fed over stdin, instead of a ~2.7s cold spawn every
+ * time.
+ * It is ONE growing conversation, so each session RECYCLES after a few turns and self-disposes
+ * when idle. Any failure falls back to the caller's cold spawn.
+ * spawnProcess() strips ANTHROPIC_API_KEY/ANTHROPIC_AUTH_TOKEN so the CLI bills the subscription,
+ * not the API console. No built-in tools here: tool-using calls must stay on the cold path.
  */
 
 const TURNS_BEFORE_RECYCLE = Number(process.env.COPILOT_WARM_SESSION_TURNS) || 5;
@@ -316,11 +302,8 @@ function keyOf(model: string, system: string, effort?: CliEffort): string {
 }
 
 /**
- * Run one stateless turn on a warm session for (model, system). Resolves with
- * the assistant's text (same contract as the cold-path helpers return). Rejects
- * on any warm failure — callers should catch and fall back to a cold spawn.
- * Rejects with message 'Aborted' when the signal fires (callers should rethrow,
- * not fall back).
+ * One stateless turn on a warm session for (model, system). Rejects on any warm failure so callers
+ * fall back to a cold spawn, except 'Aborted' (signal fired), which callers should rethrow.
  */
 export function runWarm(prompt: string, opts: WarmRunOptions): Promise<string> {
   if (warmDisabled) return Promise.reject(new Error('warm sessions disabled'));

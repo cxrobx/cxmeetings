@@ -1,11 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { PRESENT_HTML } from '../present/index.js';
 
-// Inside the app the page covers the whole panel, title bar included, and the
-// web view takes every click, so the page's own bars are the only grip the
-// window has (the app half is WindowDrag.swift). Rewriting the header markup
-// without the attribute puts the window back to being draggable only by its
-// one-point border, and nothing else would notice.
+// The web view takes every click, so the page's bars are the window's only drag grip (app half:
+// WindowDrag.swift).
+// Dropping the attribute leaves only the one-point border, and nothing else would notice.
 describe('/present window drag regions', () => {
   it('marks the header and Stage top bar as title bars', () => {
     expect(PRESENT_HTML).toMatch(/<div class="header"[^>]*\bdata-drag-region\b/);

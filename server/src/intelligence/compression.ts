@@ -3,20 +3,12 @@ import { parseFirstJsonObject } from './first-json.js';
 import { runLiveJson, type LiveJsonSchema } from './live-json.js';
 
 /**
- * Context compression: the live path's memory past its 5-minute window.
- *
- * Every 5 minutes the transcript older than the window is summarized into one
- * paragraph and dropped, and the last two paragraphs ride along in every
- * triage and suggestion prompt. So it runs on the same transport as the lanes
- * that read it: gpt-6-luna on the API, subscription Haiku when the API is off
- * (runLiveJson), which keeps `COPILOT_LIVE_LLM_MODE=cli` and
- * `COPILOT_DISABLE_PAID_API=1` free. Until 2026-09-22 it went through the CLI
- * chain, whose dead Gemini tier pinned the dashboard's "degraded" badge.
- *
- * It asks for `{summary}` JSON rather than prose because luna keeps writing
- * after it has finished (gotcha #21). A prose tail would be pasted into every
- * triage prompt for the next ten minutes; an object boundary is what lets
- * first-json cut it off.
+ * Context compression: every 5 minutes, transcript older than the window is summarized into one
+ * paragraph and dropped; the last two ride along in triage and suggestion prompts.
+ * It runs through runLiveJson like the lanes that read it, which keeps `COPILOT_LIVE_LLM_MODE=cli`
+ * and `COPILOT_DISABLE_PAID_API=1` free.
+ * It asks for `{summary}` JSON because luna keeps writing after it has finished (gotcha #21), and
+ * an object boundary lets first-json cut off the tail.
  */
 export const COMPRESSION_SYSTEM = [
   'Summarize this meeting transcript excerpt into one concise paragraph preserving key decisions, action items, and topics discussed. Be factual and specific.',

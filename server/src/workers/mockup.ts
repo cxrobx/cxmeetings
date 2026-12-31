@@ -32,10 +32,8 @@ RULES:
 - Output ONLY the HTML document. No prose, no explanation, no markdown code fences.`;
 
 /**
- * Right-pad every line to the max visual width so the wireframe renders as a
- * clean rectangle and the right-hand box borders line up. For bordered rows
- * (start and end with a vertical box char), the padding is inserted BEFORE the
- * trailing border so the right edge aligns rather than trailing off the box.
+ * Pads lines to the max visual width so the wireframe's right borders line up; on bordered rows
+ * the padding goes BEFORE the trailing border.
  */
 export function normalizeWireframe(raw: string): string {
   const lines = stripFences(raw)

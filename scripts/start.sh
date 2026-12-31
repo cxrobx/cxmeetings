@@ -46,13 +46,9 @@ if [ -e "$SOCKET_PATH" ]; then
     rm -f "$SOCKET_PATH"
 fi
 
-# Transcription backend selection
-# DEFAULT is Parakeet (NVIDIA Parakeet-TDT via parakeet-mlx; Apple Silicon,
-# fully local, free, best meeting accuracy). It runs as a sidecar that speaks
-# the same /inference contract as whisper-server, and the Node server points
-# WhisperProvider at it. If `uv` or the sidecar script is missing, we fall back
-# to whisper-server so transcription never hard-breaks. Force a backend with
-# TRANSCRIPTION_PROVIDER=parakeet|whisper|deepgram.
+# Default backend is Parakeet (sidecar with whisper-server's /inference contract), falling back to
+# whisper-server if `uv` or the script is missing.
+# Force with TRANSCRIPTION_PROVIDER=parakeet|whisper|deepgram.
 PROVIDER_LC="$(printf '%s' "${TRANSCRIPTION_PROVIDER:-}" | tr '[:upper:]' '[:lower:]')"
 PARAKEET_PORT="${PARAKEET_PORT:-8077}"
 PARAKEET_SCRIPT="$SCRIPT_DIR/parakeet-server.py"
@@ -115,11 +111,9 @@ elif [ -n "$WHISPER_BIN" ] && [ -f "$WHISPER_MODEL" ]; then
     VAD_ARGS=()
     if "$WHISPER_BIN" --help 2>&1 | grep -q -- "--vad-model"; then
         if [ -f "$VAD_MODEL" ]; then
-            # Size gate: a real Silero model is ~864 KB. Hugging Face 404
-            # error bodies are ~15 bytes. Without this check, a stale error
-            # body on disk would be passed to whisper-server, which then
-            # crash-loops on the invalid GGML file. Matches the same gate
-            # in setup.sh and ProcessSupervisor.vadModelPath.
+            # Size gate: a real Silero model is ~864 KB, but a Hugging Face 404 body is ~15 bytes
+            # and crash-loops whisper-server.
+            # Matches setup.sh and ProcessSupervisor.vadModelPath.
             VAD_BYTES=$(stat -f%z "$VAD_MODEL" 2>/dev/null || stat -c%s "$VAD_MODEL" 2>/dev/null || echo 0)
             if [ "$VAD_BYTES" -lt 500000 ]; then
                 echo "  WARNING: VAD model at $VAD_MODEL is only $VAD_BYTES bytes (likely corrupt or a 404 body)."

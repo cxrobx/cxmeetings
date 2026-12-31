@@ -9,10 +9,8 @@ MODELS_DIR="$DATA_DIR/models"
 echo "=== Meeting Copilot Setup ==="
 echo ""
 
-# whisper-cpp is a HARD dev dependency (Swift links against libwhisper.dylib
-# for VAD and the build-app.sh script bundles the dylibs into the .app).
-# Fail fast with an actionable message if it's missing — otherwise
-# `swift build` blows up on `#include <whisper.h>` with a confusing error.
+# whisper-cpp is a HARD dev dependency (Swift links libwhisper.dylib; build-app.sh bundles it):
+# fail fast, or `swift build` fails confusingly on `#include <whisper.h>`.
 if ! command -v whisper-server >/dev/null 2>&1; then
     echo "ERROR: whisper-cpp is not installed." >&2
     echo "" >&2
@@ -121,11 +119,8 @@ if [ ! -f "$VAD_MODEL" ]; then
     echo "  Downloaded: $VAD_MODEL"
 fi
 
-# Parakeet (default transcription backend)
-# Parakeet-TDT (via parakeet-mlx) is the default backend — best local accuracy
-# on meeting speech, fully on-device. It runs via `uv` (PEP-723 inline deps),
-# so the only prerequisite is uv + a one-time model pull. whisper stays as the
-# automatic fallback if uv is missing.
+# Parakeet (parakeet-mlx) is the default backend, on-device, run via `uv`; it needs only uv and a
+# one-time model pull. whisper is the fallback.
 echo ""
 echo "[6/6] Setting up Parakeet (default transcription backend)..."
 if command -v uv >/dev/null 2>&1; then

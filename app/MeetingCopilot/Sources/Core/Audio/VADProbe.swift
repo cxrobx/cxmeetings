@@ -1,31 +1,16 @@
 import Foundation
 import CWhisperVAD
 
-/// Thin Swift wrapper around whisper.cpp's Silero VAD C API.
-///
-/// - Loads the Silero model file once via `whisper_vad_init_from_file_with_params`.
-/// - Exposes `probe(_:)` that runs detection on a Float32 PCM window and
-///   returns the mean speech probability for that window.
-/// - One instance per audio source (mic + meeting each get their own),
-///   because the underlying `whisper_vad_context` is not documented as
-///   thread-safe and each state machine needs independent state.
-///
-/// Input format: Float32 at 16 kHz. The caller is responsible for slicing
-/// windows of the right size — Silero's native window is 30 ms = 480
-/// samples, but whisper.cpp's VAD accepts larger windows too (it chunks
-/// internally). We feed 30 ms windows so the state machine's timing is
-/// tight.
+/// Wrapper for whisper.cpp's Silero VAD. One instance per audio source, since `whisper_vad_context`
+/// is not documented as thread-safe.
+/// Input is 16 kHz Float32 in 30 ms (480 samples) windows.
 final class VADProbe {
     private let ctx: OpaquePointer
 
-    /// Initialises a VAD context from the given model file path.
-    /// Returns nil if the model file can't be loaded (missing, corrupt,
-    /// wrong format). Call site should fall back to the fixed-timer
-    /// emitter in that case and log the failure.
-    // The Silero model is under 1 MB and runs comfortably in realtime on CPU.
-    // whisper.cpp 1.8.3 can abort (rather than return an error) while building
-    // the mixed Metal/CPU VAD graph on pre-M5 Apple Silicon, so CPU is the
-    // reliable production default.
+    /// Returns nil if the model can't be loaded; the caller should fall back to the fixed-timer
+    /// emitter and log.
+    // CPU by default: whisper.cpp 1.8.3 can abort while building the mixed Metal/CPU VAD graph on
+    // pre-M5 Apple Silicon.
     init?(modelPath: String, useGPU: Bool = false, threadCount: Int32 = 2) {
         guard FileManager.default.fileExists(atPath: modelPath) else {
             appLog("[VADProbe] model not found at \(modelPath)")
@@ -50,11 +35,8 @@ final class VADProbe {
         whisper_vad_free(ctx)
     }
 
-    /// Run VAD on a Float32 window and return the mean speech probability
-    /// across all frames Silero produced for that window. Caller typically
-    /// feeds 30 ms (480 samples) and gets back one probability value.
-    ///
-    /// Returns `nil` if detection failed (whisper.cpp returned false).
+    /// Mean speech probability for a window (typically 30 ms, 480 samples), or `nil` if detection
+    /// failed.
     func probe(samples: UnsafePointer<Float>, count: Int) -> Float? {
         let ok = whisper_vad_detect_speech(ctx, samples, Int32(count))
         guard ok else { return nil }

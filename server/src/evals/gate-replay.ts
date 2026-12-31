@@ -1,25 +1,12 @@
 #!/usr/bin/env tsx
 /**
- * Noise-gate replay: does gating the Grok stream lose words, and what does it save?
- *
- * Replays a recorded meeting (mic.wav + system.wav, 16 kHz mono PCM16, as
- * CXNotes writes them) through the live streaming path twice at once:
- *   - REFERENCE: every frame streamed to Grok (the ungated setup)
- *   - GATED:     frames through the noise gate, with production's fallback:
- *                the app's utterance chunks go to Parakeet only while the
- *                stream is down. The app cuts chunks with Silero VAD; here a
- *                detector more sensitive than the gate (6 dB over the floor
- *                vs 12) cuts them at 300 ms pauses, capped at 6 s
- * then aligns the two transcripts word by word and lists every stretch the
- * reference has that the gated run lost. Billing is compared on seconds sent.
- *
- * Usage:
- *   secret run -k XAI_API_KEY -- npx tsx src/evals/gate-replay.ts <recording-dir> \
- *     [--from <sec>] [--minutes <n>] [--speed <x>] [--noise] [--out <file.json>]
- * --noise adds a second ungated run: its recall against the reference is how
- * much Grok itself varies between identical runs, the floor to judge the gate by.
- * Needs the Parakeet sidecar on :8077 (the app runs it). Costs about
- * $0.0067 per replayed minute per track for the reference run, less for gated.
+ * Noise-gate replay: streams a recording (mic.wav + system.wav, 16 kHz mono PCM16) to Grok ungated
+ * (REFERENCE) and gated with production's Parakeet fallback, then lists words the gated run lost.
+ *   secret run -k XAI_API_KEY -- npx tsx src/evals/gate-replay.ts <recording-dir> [--from <sec>]
+ *   [--minutes <n>] [--speed <x>] [--noise] [--out <file.json>]
+ * --noise adds a second ungated run to measure Grok's own variance.
+ * Needs the Parakeet sidecar on :8077. Costs about $0.0067 per replayed minute per track for the
+ * reference, less gated.
  */
 
 import { readFileSync, writeFileSync } from 'node:fs';

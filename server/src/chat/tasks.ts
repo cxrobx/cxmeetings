@@ -2,11 +2,8 @@ import { existsSync } from 'node:fs';
 import Database from 'better-sqlite3';
 
 /**
- * Task drafts in the meeting chat. The chat model (its draft_task tool) or the
- * pulse's Task button proposes one; nothing reaches CXTasks until the user
- * presses File on it (invariant 3). Kept in the session's own database next
- * to the chat it belongs to, so a filed draft still reads "Filed T232" when
- * the meeting is reopened.
+ * Task drafts in the chat: nothing reaches CXTasks until the user presses File (invariant 3).
+ * Stored in the session database, so a filed draft still reads "Filed T232" when reopened.
  */
 
 export type TaskDraftState = 'draft' | 'filing' | 'filed' | 'dismissed' | 'error';

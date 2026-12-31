@@ -241,10 +241,8 @@ extension JSONDecoder {
         return decoder
     }()
 
-    /// The server stamps dates with JS `toISOString()`, which always carries
-    /// milliseconds (`2026-09-22T19:04:05.123Z`). Foundation's `.iso8601`
-    /// strategy rejects fractional seconds outright, so it failed the whole
-    /// message. Accept both forms, and epoch milliseconds too.
+    /// The server's JS `toISOString()` carries milliseconds, which Foundation's `.iso8601` rejects,
+    /// failing the whole message. Accept both forms and epoch milliseconds.
     private static func decodeServerDate(_ decoder: Decoder) throws -> Date {
         let container = try decoder.singleValueContainer()
         if let ms = try? container.decode(Double.self) {

@@ -51,10 +51,8 @@ function buildAskUserContent(params: { selection: string; context: string; quest
 }
 
 /**
- * Persist a freshly generated self-review into the session's own `action` table
- * so it is saved with the meeting and re-viewable without regenerating. Upserts
- * the existing review row when present (so a re-run overwrites rather than piling
- * up duplicates). Best-effort — never throws to the request handler.
+ * Saves a self-review into the session's own `action` table. Upserts, so a re-run overwrites
+ * instead of duplicating. Best-effort: never throws to the request handler.
  */
 function persistReview(dbPath: string, sessionId: string, title: string, result: WorkerResult): void {
   try {
@@ -84,10 +82,9 @@ function persistReview(dbPath: string, sessionId: string, title: string, result:
 }
 
 /**
- * One action by id: the live registry first, then a session's own store (the
- * same two sources GET /present/actions reads). `sessionId` is the caller's
- * `?session=`, else the live or last session. Returns the session it came from
- * so a caller can file things next to it.
+ * One action by id: the live registry first, then a session's own store (the same sources as GET
+ * /present/actions). `sessionId` is `?session=`, else the live or last session; the one it came
+ * from is returned.
  */
 export function findAction(
   registry: Pick<WorkerRegistry, 'getAction'>,
@@ -160,10 +157,8 @@ export function createPresentRouter(registry: WorkerRegistry, options: PresentRo
 
   registry.on('action.status', onActionStatus);
 
-  // GET /present — HTML dashboard
-  // The vault palette is spliced in before the page is sent, so the dashboard
-  // arrives already in the vault's colours (see present/vault-look.ts). No-store
-  // because the palette can change between loads and WKWebView caches happily.
+  // GET /present: HTML dashboard with the vault palette spliced in (present/vault-look.ts).
+  // No-store because the palette can change and WKWebView caches.
   router.get('/present', async (_req, res) => {
     const look = await getVaultLook();
     res.set('Cache-Control', 'no-store');
@@ -178,10 +173,8 @@ export function createPresentRouter(registry: WorkerRegistry, options: PresentRo
     res.json(await getVaultLook());
   });
 
-  // GET /mock — design exploration page (dev only, static data)
-  // Read from disk on every request so edits show on refresh. mock.html is
-  // not compiled or bundled, so under dist/ we fall back to the src copy;
-  // in the packaged app neither exists and this 404s, which is fine.
+  // GET /mock: dev-only design page, read from disk each request. mock.html isn't built, so under
+  // dist/ it falls back to the src copy and the packaged app 404s, which is fine.
   router.get('/mock', (_req, res) => {
     const candidates = [
       fileURLToPath(new URL('./mock.html', import.meta.url)),
@@ -259,12 +252,10 @@ export function createPresentRouter(registry: WorkerRegistry, options: PresentRo
     res.json({ actions });
   });
 
-  // ─── GET /present/action/:id/view — one card as its own page ─────────
-  // The ↗ button opens this in a browser tab (inside the app, a same-server
-  // path outside /present goes to the default browser), which is what goes on
-  // a screen share. A mockup is sent as-is under a sandbox CSP: an opaque
-  // origin, so its scripts can't call this server. Anything else goes into a
-  // reader page, which reloads itself while deep research is still coming.
+  // GET /present/action/:id/view: one card as its own page; a same-server path outside /present
+  // goes to the default browser for screen sharing.
+  // A mockup is sent as-is under a sandbox CSP (opaque origin, so its scripts can't call this
+  // server). The reader page reloads itself while deep research is still coming.
   router.get('/present/action/:id/view', (req, res) => {
     const sessionId = req.query.session as string | undefined;
     if (sessionId !== undefined && !isSessionId(sessionId)) {
@@ -301,10 +292,8 @@ export function createPresentRouter(registry: WorkerRegistry, options: PresentRo
   const badSession = (req: { query: Record<string, unknown> }) =>
     req.query.session !== undefined && !isSessionId(req.query.session);
 
-  // ─── Evidence tabs: a staged prep's live pages + snapshots ───────────
-  // Read from the session's own prep.json (prep/staged.ts), so a tab is only
-  // ever served by its index, never by a path the request names. The ↗ on a
-  // snapshot opens /view, the same way a card's ↗ opens its reader page.
+  // Evidence tabs come from the session's own prep.json (prep/staged.ts), so a tab is only served
+  // by its index, never by a path the request names.
   const sessionTab = (req: { query: Record<string, unknown>; params: Record<string, string> }) => {
     const sessionId = sessionFor(req);
     if (!isSessionId(sessionId)) return null;
@@ -502,12 +491,9 @@ export function createPresentRouter(registry: WorkerRegistry, options: PresentRo
     }
   });
 
-  // POST /present/review — self-review for a PAST (ended) meeting
-  // Returns the review SAVED with the meeting (in its `action` table) when one
-  // exists, so reopening a past review is instant and stable. With {refresh:true}
-  // it regenerates: runs the ReviewWorker on the stored transcript and persists
-  // the new scorecard back to the session's own DB. A fresh run is never subject
-  // to the session.stop grace window that can cancel the auto-review.
+  // POST /present/review: returns the review SAVED with a past meeting, so reopening is instant
+  // and stable. {refresh:true} regenerates from the stored transcript and persists it; a fresh run
+  // is never subject to the session.stop grace window.
   router.post('/present/review', async (req, res) => {
     const sessionId = String((req.body?.sessionId ?? '')).trim();
     const refresh = req.body?.refresh === true;
@@ -624,10 +610,9 @@ export function createPresentRouter(registry: WorkerRegistry, options: PresentRo
       res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
     };
 
-    // Abort the upstream LLM call when the browser disconnects mid-stream.
-    // NB: must watch the RESPONSE, not the request — on a POST whose body
-    // express.json() already consumed, `req` emits 'close' immediately after
-    // the message is read, which would abort the call before it starts.
+    // Abort the LLM call when the browser disconnects. Watch the RESPONSE, not the request: after
+    // express.json() consumes a POST body, `req` emits 'close' immediately and would abort the
+    // call before it starts.
     const controller = new AbortController();
     res.on('close', () => {
       if (!res.writableEnded) controller.abort();
@@ -680,12 +665,10 @@ export function createPresentRouter(registry: WorkerRegistry, options: PresentRo
     res.end();
   });
 
-  // ─── Meeting chat (chat/service.ts) ──────────────────────────────────
-  // GET the thread; POST asks and streams that one turn back (`event:
-  // message|delta`), which is how a replay dashboard, with no socket, gets
-  // it. The same events go out over the WebSocket for the app and any other
-  // dashboard. A closed response does not stop the answer: it is saved, and
-  // Stop is POST /present/chat/cancel.
+  // Meeting chat (chat/service.ts): POST streams that one turn back (`event: message|delta`) for a
+  // replay dashboard with no socket; the same events go over the WebSocket.
+  // A closed response does not stop the answer: it is saved, and Stop is POST
+  // /present/chat/cancel.
   router.get('/present/chat', (req, res) => {
     if (!options.chat) { res.status(503).json({ error: 'The chat is not set up on this server.' }); return; }
     if (badSession(req)) { res.status(400).json({ error: 'session must be a session id' }); return; }

@@ -3,21 +3,11 @@ import type { ActionLifecycle, WorkerResult } from './types.js';
 import { checkAttributions, type ResearchSource } from './citations.js';
 
 /**
- * Deep follow-up for every fast-research card (suggested cards, the dashboard's
- * Research button, the menu bar's Ask): the fast answer streams first,
- * deep research runs alongside it, and what deep adds is appended to the
- * finished card when it lands.
- *
- * Why both: measured 2026-09-22 on the three real research questions in
- * stored sessions, Fast (gpt-6-luna) answered in 6-12 s and Deep (Opus 5.5,
- * WebSearch + WebFetch) in 32-65 s — and Deep's answers were far better on
- * every open-ended one (vendors with prices, named examples, API limits).
- * On known-answer facts they tie (`npm run eval:research`). So the card
- * shows Fast at Fast's speed and never waits on Deep; Deep only adds.
- *
- * It lives outside the worker slots on purpose: the fast card completes and
- * frees its slot as it always did, so a 60 s deep run never queues the next
- * approved card behind it.
+ * Every fast-research card streams the fast answer while deep research runs alongside and appends
+ * what it adds: Deep is far better on open-ended questions but much slower (`npm run
+ * eval:research`). The card never waits on Deep.
+ * It runs outside the worker slots on purpose, so a long deep run never queues the next approved
+ * card.
  */
 
 export const PENDING_NOTE = '_Deep research is still reading. What it adds will appear here._';

@@ -1,12 +1,8 @@
 import XCTest
 @testable import MeetingCopilot
 
-/// Covers the capture-health watchdog's decision logic.
-///
-/// Regression target: the 2026-07-31 session, where `engine.start()` reported
-/// success and `mic started` was logged, but the tap never fired once for the
-/// full ~100s meeting. Nothing noticed, so the meeting was recorded with only
-/// one track. These tests pin the rules that now catch that.
+/// Regression target: `engine.start()` succeeded but the tap never fired for a whole meeting,
+/// unnoticed. Pins the capture-health rules.
 final class CaptureHealthTests: XCTestCase {
 
     // MARK: - Mic verdict
@@ -43,10 +39,8 @@ final class CaptureHealthTests: XCTestCase {
     }
 
     func testMicSilenceIsNotTreatedAsDeath() {
-        // THE critical distinction. A muted or simply quiet mic still fires the
-        // tap and logs `mic peak=0.0000`. Restarting the engine for that would
-        // interrupt a perfectly good capture, so buffer count is the only
-        // signal this verdict is allowed to key on.
+        // A muted or quiet mic still fires the tap (`mic peak=0.0000`), so the verdict may key
+        // only on buffer count, or a good capture is restarted.
         XCTAssertEqual(
             AudioCaptureManager.micVerdict(buffers: 400, elapsed: 60, restartsUsed: 0),
             .healthy

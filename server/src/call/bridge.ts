@@ -7,23 +7,11 @@ import { MODEL_CONFIG } from '../model-config.js';
 import type { TranscriptRecord } from '../session/store.js';
 
 /**
- * The call bridge: cxventures.io/call tells the copilot which business is on
- * the line, and later asks it to draft that call's log.
- *
- * A calling block is ONE copilot session with many short calls in it. Each
- * dial swaps in that business's script and leaves a `[Calling]` row in the
- * transcript, so the coach, the suggestions and the chat all know where one
- * call ends and the next begins.
- *
- * The page talks to this from the browser (components/call/copilot.ts in the
- * cxventures repo), so these are the only routes on this server that answer a
- * cross-origin request, and only from the origins below. Nothing else here has
- * an origin check (mcp.ts says so), which is fine for a server only this user's
- * processes can reach, but a web page in any tab can reach 127.0.0.1 too: a
- * request carrying any other Origin gets a 403 before it touches the session.
- *
- * State lives in one CallBridge, reset at every session start and stop
- * (invariant #2: nothing outlives its session).
+ * The call bridge: cxventures.io/call tells the copilot who is on the line; one session holds many
+ * calls, each marked by a `[Calling]` row.
+ * These are the only cross-origin routes, limited to these origins: any web page can reach
+ * 127.0.0.1, so other Origins get a 403 before touching the session.
+ * State lives in one CallBridge, reset at session start and stop (invariant #2).
  */
 
 export const CALL_BRIDGE_ORIGINS: readonly string[] = [

@@ -1,13 +1,8 @@
 import { sessionsRoot, duoHost } from '../session/root.js';
-// Meeting prep, step 1: everything the user's own records already say about a
-// meeting — the invite, email threads with the other attendees, past Meeting
-// Copilot sessions with them, and vault meeting notes that name them.
-//
-// Deterministic, local, read-only, no model and no network: this runs before
-// the prep agent (prep/agent.ts) so the agent starts from what the user
-// already knows instead of rediscovering it. Every source degrades to empty
-// on any failure — prep must never break because cxmail or a session DB is
-// missing or locked.
+// Meeting prep, step 1: gathers what the user's own records say about a meeting. Local, read-only,
+// no model and no network.
+// Every source degrades to empty on failure: prep must never break because cxmail or a session DB
+// is missing or locked.
 
 import Database from 'better-sqlite3';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';

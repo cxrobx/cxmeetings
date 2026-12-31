@@ -1,16 +1,10 @@
 
-  /* ─── CX family design tokens ────────────────────────────────
-     Shared with cxmail, cxtasks and cxnotes: warm charcoal / warm
-     off-white surfaces, Apple-blue accent, sage-amber-terracotta
-     semantics, SF system sans with mono reserved for data, small
-     radii, thin scrollbars. Token NAMES and VALUES are copied from
-     those apps verbatim so the four read as one family.
-
-     Values are space-separated RGB triplets (the family convention)
-     so any rule can take an alpha: rgb(var(--accent) / 0.12).
-
-     Dark is the default, matching cxnotes; the header toggle flips
-     data-theme on <html> and is remembered in localStorage.         */
+  /*
+   * CX family design tokens: names and values are copied verbatim from cxmail, cxtasks and
+   * cxnotes. Values are space-separated RGB triplets so any rule can take an alpha:
+   * rgb(var(--accent) / 0.12).
+   * Dark is the default; the header toggle flips data-theme on <html>, remembered in localStorage.
+   */
   :root {
     --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Helvetica Neue", Helvetica, Arial, sans-serif;
     --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
@@ -84,12 +78,10 @@
     --shadow-color: 44 31 14;
   }
 
-  /* ─── Legacy --gb-* aliases ──────────────────────────────────
-     The 1,000+ rules below were written against these names. Rather
-     than rename every one (and risk missing some), each alias now
-     resolves to a family token, so the whole dashboard follows the
-     active theme for free. Do not add new --gb-* names — use the
-     family tokens directly in new rules.                            */
+  /*
+   * Legacy --gb-* aliases, each resolving to a family token so old rules follow the theme. Do not
+   * add new --gb-* names; use the family tokens in new rules.
+   */
   :root {
     --gb-base:     rgb(var(--bg-primary));
     --gb-mantle:   rgb(var(--bg-sidebar));
@@ -1324,12 +1316,12 @@
   }
   .session-confirm-bar .btn { font-size: 11px; padding: 4px 12px; }
 
-  /* ─── Progressive disclosure: focus level + card rows ────────
-     The middle column has three levels, set by the dial in the coach head
-     (Ctrl+Opt+0 cycles): quiet = the coach line and anything waiting for
-     approval; glance = cards as one-line rows, the newest finished one open;
-     full = every card open, the view before 2026-10-07 and always replay's.
-     Suggested, running and failed cards never collapse. */
+  /*
+   * The middle column's focus levels, set by the dial in the coach head (Ctrl+Opt+0 cycles): quiet
+   * = coach line and pending approvals; glance = one-line rows with the newest finished open; full
+   * = all open (always replay's).
+   * Suggested, running and failed cards never collapse.
+   */
   .quick-actions.qa-compact { display: flex; gap: 6px; align-items: center; padding: 8px 10px; }
   .qa-compact .quick-actions-input { margin-bottom: 0; flex: 1 1 auto; min-width: 0; width: auto; }
   .qa-menu {
@@ -1390,16 +1382,12 @@
   .disc-chip .n { color: var(--gb-text); margin-left: 4px; font-family: var(--font-mono); font-size: 10px; }
   .disc-chip[aria-pressed="true"] { border-color: rgb(var(--accent)); color: var(--gb-text); box-shadow: 0 0 0 2px rgb(var(--accent) / 0.15); }
 
-  /* ─── Quick Actions ──────────────────────────────────────────
-     Sticks to the top of the .main scroll container so the user
-     can kick off a research/search without scrolling back up as
-     the card feed grows. The subtle shadow reads as "elevated"
-     once cards start flowing underneath.
-     The sticky rule sits on the SLOT: on .quick-actions it did nothing
-     for months, because its parent #quickActionsSlot is exactly its
-     height and a sticky element can only move inside its parent. The
-     upward shadow in the page colour covers the column's 24px top
-     padding band, where the feed otherwise showed above the bar. */
+  /*
+   * Quick Actions stick to the top of .main. The sticky rule sits on the SLOT, because a sticky
+   * element can only move inside its parent and #quickActionsSlot is exactly the bar's height.
+   * The upward page-colour shadow covers the 24px top padding band, where the feed would otherwise
+   * show.
+   */
   #quickActionsSlot {
     position: sticky;
     top: 0;
@@ -1495,11 +1483,10 @@
     padding: 2px 7px;
     border-radius: 4px;
   }
-  /* Worker chips: tinted background + same-hue text, the family's chip
-     pattern. Seven types have to stay tellable apart from the four semantic
-     hues the family defines, so neutrals carry the two least urgent kinds
-     (codegen, summary) and the rest take a hue each. Every value is a token,
-     so the whole set inverts correctly in dark mode. */
+  /*
+   * Seven worker types must stay distinct from the family's four semantic hues, so neutrals carry
+   * the two least urgent (codegen, summary). All values are tokens so dark mode inverts.
+   */
   .card-type.research { background: rgb(var(--accent) / 0.16);    color: rgb(var(--accent)); }
   .card-type.analysis { background: rgb(var(--warning) / 0.18);   color: rgb(var(--warning)); }
   .card-type.mockup   { background: rgb(var(--ai-accent) / 0.20); color: rgb(var(--ai-accent)); }
@@ -1562,10 +1549,10 @@
     font-size: 13px;
     color: var(--gb-subtext1);
   }
-  /* Headings carry rank through size and weight, not hue — the old palette
-     gave h1-h4 four different colours, which read as a rainbow inside a card
-     and fought the accent for attention. The family keeps prose monochrome
-     and spends colour on chips, links and state. */
+  /*
+   * Headings carry rank through size and weight, not hue: the family keeps prose monochrome and
+   * spends colour on chips, links and state.
+   */
   .card-body h1 { color: var(--gb-text); font-size: 18px; font-weight: 700; margin-top: 16px; margin-bottom: 6px; }
   .card-body h2 { color: var(--gb-text); font-size: 15px; font-weight: 700; margin-top: 14px; margin-bottom: 6px; }
   .card-body h3 { color: var(--gb-text); font-size: 14px; font-weight: 600; margin-top: 12px; margin-bottom: 4px; }
@@ -1585,10 +1572,10 @@
     overflow-x: hidden;
     resize: vertical;
   }
-  /* A finished card's box fits its answer, up to the default 340px; a short
-     answer used to sit in a mostly empty box. Streaming boxes keep the fixed
-     height (the text grows into it without the card jumping), and once the
-     edge is dragged the inline height wins as before. */
+  /*
+   * A finished card's box fits its answer, up to 340px. Streaming boxes keep a fixed height so the
+   * card doesn't jump, and a dragged inline height wins.
+   */
   .card-scroll.fit:not([style^="height"]):not([style*="; height"]) { height: auto; min-height: 0; max-height: 340px; }
   .card-body a { color: var(--gb-blue); text-decoration: none; }
   .card-body a:hover { text-decoration: underline; }
@@ -1601,10 +1588,10 @@
   .card-body th, .card-body td { border: 1px solid var(--gb-surface2); padding: 5px 10px; text-align: left; }
   .card-body th { background: var(--gb-surface1); font-weight: 600; color: var(--gb-text); }
   .card-body input[type="checkbox"] { accent-color: var(--gb-green); margin-right: 5px; }
-  /* Summary + self-review read like the vault note they become, so they wear
-     the vault's heading hues (the Solarized ramp the HTML Artifact Kit measured
-     from Obsidian: ~/.claude/docs/html-design/style.css) and ink body text.
-     Research / analysis cards stay monochrome per the rule above. */
+  /*
+   * Summary and self-review read like vault notes, so they wear the vault's heading hues (from
+   * ~/.claude/docs/html-design/style.css). Research / analysis cards stay monochrome.
+   */
   .card-doc .card-body { --doc-h1: #DC322F; --doc-h2: #CB4B16; --doc-h3: #859900; --doc-h4: #2AA198; --doc-h5: #8B8FDE; --doc-h6: #6C71C4; color: var(--gb-text); line-height: 1.6; }
   [data-theme="dark"] .card-doc .card-body { --doc-h1: #F078A0; --doc-h2: #E6C37D; --doc-h3: #82EB82; --doc-h4: #72E0D6; --doc-h5: #9A8DF7; --doc-h6: #C592DE; }
   .card-doc .card-body h1 { color: var(--doc-h1); font-size: 19px; margin-top: 18px; }
@@ -1832,11 +1819,10 @@
   .coach-kind.asked { background: var(--gb-blue); }
   .coach-kind.pulse { background: var(--gb-surface2); color: var(--gb-text); }
 
-  /* ─── Coach head ────────────────────────────────────────────
-     The coach's one always-visible line during a meeting: the latest pulse
-     (a dot and its one-line read; click it for the full card), the three
-     questions, and a menu for the rest. Everything else the coach knows
-     waits one click away, in the answer card or Earlier. */
+  /*
+   * Coach head: the coach's one always-visible line during a meeting. Everything else waits one
+   * click away, in the answer card or Earlier.
+   */
   .coach-head {
     position: relative;
     display: flex;
@@ -1910,10 +1896,10 @@
 
   .goals-hint { font-size: 10px; line-height: 1.4; color: var(--gb-overlay2); margin: -4px 0 8px; }
 
-  /* ─── Meeting pulse ─────────────────────────────────────────
-     One card, updated in place every 5 minutes: how it is going, what to
-     escalate, what to settle before the call ends. The close-out pass turns
-     the border warm so it reads as the end-of-call list. */
+  /*
+   * Meeting pulse: one card updated in place every 5 minutes; the close-out pass turns the border
+   * warm so it reads as the end-of-call list.
+   */
   #pulseSlot:empty { display: none; }
   .pulse-card {
     background: var(--gb-surface0);
@@ -1956,10 +1942,10 @@
   .pulse-why { display: block; font-size: 11px; color: var(--gb-subtext0); }
   .goals-hint:empty { display: none; }
 
-  /* ─── Coach history ─────────────────────────────────────────
-     Every card this meeting, newest first. The live card lasts 8–30s and
-     the next one replaces it; this is where they stay. Collapsed by default
-     so it costs a glance, and it outlives the meeting for the review. */
+  /*
+   * Coach history: every card this meeting, newest first. The live card lasts only 8–30s; this
+   * outlives the meeting for the review.
+   */
   .coach-history {
     background: var(--gb-surface0);
     border: 1px solid var(--gb-surface2);
@@ -2184,10 +2170,10 @@
     border-top: 1px solid var(--gb-surface1);
   }
 
-  /* ─── Meeting chat drawer ───────────────────────────────────
-     A thread with the whole meeting as context (chat/service.ts). It sits
-     under the header on the right and, where there is room, pushes the
-     columns over rather than covering the agenda. */
+  /*
+   * Meeting chat drawer (chat/service.ts): sits under the header on the right and, where there is
+   * room, pushes the columns over instead of covering the agenda.
+   */
   .chat-drawer {
     position: fixed;
     top: 50px;
@@ -2480,14 +2466,12 @@
     /* The way back to normal: slower and eased at both ends. */
     transition: background-color .12s, color .12s, width .32s cubic-bezier(.4,0,.2,1);
   }
-  /* A truncated title, hovered: the pill widens toward its full title (up to
-     360px) at once, and its neighbours give way, as Obsidian's tabs do. The
-     strip's width is held while the pointer is on it and until a collapse
-     has finished (evStripHold), so the centred bar never slides and the
-     neighbours grow back in step with the collapse instead of snapping. If
-     the title is still cut, it rolls to its end and back on the compositor
-     (transform, not text-indent, which re-laid out every frame), and glides
-     home on the way out (ev-unrolling). */
+  /*
+   * A hovered truncated title widens its pill (up to 360px). The strip's width is held while
+   * hovered and until the collapse finishes (evStripHold), so the centred bar never slides.
+   * A still-cut title rolls on the compositor (transform, not text-indent, which re-laid out every
+   * frame) and glides home (ev-unrolling).
+   */
   .ev-tab.ev-wide { flex-shrink: 0; transition: background-color .12s, color .12s, width .2s cubic-bezier(.2,.8,.2,1); }
   .ev-tab.ev-tab-meeting { flex-shrink: 0; }
   .ev-tab-title.ev-rolling, .ev-tab-title.ev-unrolling { text-overflow: clip; }
@@ -2554,10 +2538,10 @@
   #evView { display: none; }
   .main.ev-on > :not(#evTabBar):not(#evView):not(#quickActionsSlot):not(#coachDock) { display: none !important; }
   .main.ev-on #evView { display: block; }
-  /* With the tab bar up, Quick Actions and the coach stick below it, not
-     over it: at top 0 they slid across the bar on scroll and hid the tabs,
-     the way back to Meeting included. The bar is 40px from the scrollport
-     top, 16px into the content box; it covers the padding band itself. */
+  /*
+   * With the tab bar up, Quick Actions and the coach stick below it: at top 0 they slid across it
+   * and hid the tabs, the way back to Meeting included.
+   */
   #evTabBar:not([hidden]) ~ #quickActionsSlot { top: 16px; box-shadow: none; }
   #evTabBar:not([hidden]) ~ #coachDock { top: calc(var(--qa-height, 0px) + 16px); }
   .ev-view-head { display: flex; align-items: flex-start; gap: 16px; margin-bottom: 12px; }
@@ -2698,16 +2682,12 @@
   }
   .agenda-warning-item + .agenda-warning-item { margin-top: 4px; }
 
-  /* ─── Stage View ───────────────────────────────────────────────
-     A full-screen, warm-dark presentation mode: agenda dots, a large
-     teleprompter of what was just said, and the two things worth
-     interrupting for (a suggestion, a coach line).
-
-     Deliberately trails the speaker: chunks are 4s with 1s overlap and
-     whisper adds ~1-2s, so this is a "read what was just said" view, not
-     live captioning. The stitcher grows an open segment in place under a
-     stable id, which is what makes the word-by-word reveal real rather
-     than decorative — each new word is a word that actually arrived.     */
+  /*
+   * Stage View: a full-screen presentation mode that deliberately trails the speaker (4s chunks
+   * plus whisper delay), so it shows what was just said, not live captions.
+   * The stitcher grows a segment in place under a stable id, so each revealed word actually
+   * arrived.
+   */
   .stage-view {
     /* Always dark, like cxnotes — a lit presentation surface reads wrong in a
        meeting. Values are the family's DARK palette verbatim, so Stage looks
@@ -2797,12 +2777,12 @@
   }
   .stage-exit:hover { color: var(--stage-ink); border-color: var(--stage-dim); }
 
-  /* Two modes share one feed element:
-       mode-live    — the default prompter: three lines, centred, fading into
-                      the past. Nothing to scroll; it is a glance, not a doc.
-       mode-history — the reader scrolled up, so the full back-transcript
-                      opens, bottom-anchored and fully legible.
-     Jump-to-live (or scrolling back to the bottom) returns to mode-live.    */
+  /*
+   * One feed, two modes:
+   *   mode-live: the default prompter, three lines fading into the past, nothing to scroll.
+   *   mode-history: the reader scrolled up, so the full back-transcript opens, bottom-anchored.
+   *   Jump-to-live or scrolling to the bottom returns to mode-live.
+   */
   .stage-prompter {
     position: relative;
     flex: 1;
@@ -2852,10 +2832,10 @@
   }
   .stage-older-btn:hover { color: var(--stage-ink); }
 
-  /* Shown only when the reader has scrolled off the live edge. Positioned
-     against .stage-view (not the prompter) — an absolute child of a scrolling
-     container scrolls away with the content. Sits above the waveform, and
-     centred so it never collides with the right-hand toast stack. */
+  /*
+   * Shown only when scrolled off the live edge. Positioned against .stage-view, since an absolute
+   * child of a scrolling container scrolls away; centred to avoid the right-hand toast stack.
+   */
   .stage-jump {
     position: absolute;
     left: 50%;

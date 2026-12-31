@@ -1,10 +1,8 @@
 /**
- * Transcript signal detection (action / decision / risk / question tags).
- *
- * Matching is word-boundary anchored — the old bare `includes()` tagged
- * "brisk" as a risk and "transaction" as an action. The marker lists live
- * here so they are testable; the dashboard template injects the compiled
- * regex sources (see PRESENT_HTML) and runs the same logic client-side.
+ * Transcript signal tags (action / decision / risk / question). Matching is word-boundary
+ * anchored, since bare `includes()` tags "brisk" as a risk.
+ * The dashboard injects the compiled regex sources (PRESENT_HTML) and runs the same logic
+ * client-side.
  */
 
 export const ACTION_MARKERS = [

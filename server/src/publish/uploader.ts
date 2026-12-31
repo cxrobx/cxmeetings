@@ -5,11 +5,9 @@ import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
 
 /**
- * Where a published card lives: a public R2 bucket behind a custom domain.
- * The Cloudflare key never enters this process. Every call goes through
- * `secret run -k CF_API_TOKEN`, which injects it into one wrangler child, and
- * under `zsh -c`, because ~/.zshenv is where CF_ACCOUNT_ID is
- * exported and a Finder-launched app has neither.
+ * Published cards live in a public R2 bucket. The Cloudflare key never enters this process:
+ * `secret run -k CF_API_TOKEN` injects it into one wrangler child, under `zsh -c` because
+ * CF_ACCOUNT_ID is exported in ~/.zshenv and a Finder-launched app lacks it.
  */
 
 export interface Uploader {

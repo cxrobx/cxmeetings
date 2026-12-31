@@ -10,11 +10,8 @@ enum SuggestionNotificationAction {
     case open
 }
 
-/// Manages local notifications for meeting suggestions and actions.
-/// Posts macOS notifications when new suggestions arrive so the user
-/// doesn't have to keep the panel visible at all times. Acts as the
-/// UNUserNotificationCenter delegate so the banner's Approve/Dismiss
-/// buttons actually route back into the session.
+/// Posts local notifications for meeting suggestions, and is the UNUserNotificationCenter delegate
+/// so Approve/Dismiss route back into the session.
 @MainActor
 final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
     static let shared = NotificationManager()
@@ -80,10 +77,8 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
         center.removePendingNotificationRequests(withIdentifiers: ["suggestion-\(actionId)"])
     }
 
-    /// The meeting pulse's close-out pass: what to settle before the call ends.
-    /// One banner at a time (a newer close-out replaces the older), and it
-    /// respects the panel-visible gate like suggestions do. Tapping it opens
-    /// the panel, where the full list is.
+    /// The meeting pulse's close-out. A newer banner replaces the older, gated on the panel not
+    /// being visible; tapping opens the panel.
     func postCloseOutNotification(body: String) {
         guard hasPermission else { return }
         if let gate = shouldPresentBanner, !gate() { return }
@@ -102,10 +97,8 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
         center.add(request)
     }
 
-    /// Your mic has stopped reaching the meeting. Deliberately NOT gated on
-    /// the panel being in front, and with sound: a live meeting without your
-    /// side is the failure this app exists to prevent (2026-09-25). Cleared
-    /// when the mic recovers.
+    /// Deliberately NOT gated on the panel being in front, and with sound: a meeting missing your
+    /// side is the failure this app exists to prevent. Cleared when the mic recovers.
     func postMicDeadNotification(body: String) {
         guard hasPermission else { return }
         let content = UNMutableNotificationContent()
@@ -138,11 +131,9 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
         center.removeDeliveredNotifications(withIdentifiers: ["paused"])
     }
 
-    /// One of the coach's questions, asked from a button or a ⌃⌥ hotkey. One
-    /// banner per question: the answer replaces the "Reading the meeting…"
-    /// banner. Silent, unlike the close-out: the meeting track taps system
-    /// audio, and the person who asked is already watching for it. Skipped
-    /// while the dashboard is in front, where the answer shows anyway.
+    /// One banner per coach question; the answer replaces "Reading the meeting…". Silent because
+    /// the meeting track taps system audio.
+    /// Skipped while the dashboard is in front.
     func postAskNotification(_ ask: AskState) {
         guard hasPermission else { return }
         let identifier = "ask-\(ask.kind)"
