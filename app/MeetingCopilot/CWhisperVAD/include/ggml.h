@@ -628,6 +628,7 @@ extern "C" {
         GGML_LOG_LEVEL_CONT  = 5, // continue previous log
     };
 
+    // this tensor...
     enum ggml_tensor_flag {
         GGML_TENSOR_FLAG_INPUT  =  1, // ...is an input for the GGML compute graph
         GGML_TENSOR_FLAG_OUTPUT =  2, // ...is an output for the GGML compute graph
@@ -692,11 +693,17 @@ extern "C" {
     typedef bool (*ggml_abort_callback)(void * data);
 
 
+    //
+    // GUID
+    //
+
     // GUID types
     typedef uint8_t ggml_guid[16];
     typedef ggml_guid * ggml_guid_t;
 
     GGML_API bool ggml_guid_matches(ggml_guid_t guid_a, ggml_guid_t guid_b);
+
+    // misc
 
     GGML_API const char * ggml_version(void);
     GGML_API const char * ggml_commit(void);
@@ -774,6 +781,8 @@ extern "C" {
     GGML_API size_t ggml_tensor_overhead(void);
 
     GGML_API bool ggml_validate_row_data(enum ggml_type type, const void * data, size_t nbytes);
+
+    // main
 
     GGML_API struct ggml_context * ggml_init (struct ggml_init_params params);
     GGML_API void                  ggml_reset(struct ggml_context * ctx);
